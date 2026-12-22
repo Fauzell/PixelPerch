@@ -784,3 +784,5 @@ Recycle Bin on the dock	Corbeille dans le dock
 At the far end, as the Trash on a Mac	Tout au bout, comme la Corbeille sur un Mac
 Mac-style window previews	Aperçus des fenêtres façon Mac
 A large picture, with the app's icon and name below it	Une grande image, avec l'icône et le nom de l'app en dessous
+Zoom as on a Mac	Zoom comme sur un Mac
+Icons grow out of the dock and push their neighbours aside	Les icônes sortent du dock en grandissant et écartent leurs voisines

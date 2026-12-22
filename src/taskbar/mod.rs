@@ -877,6 +877,7 @@ impl Host {
             lang: self.lang.clone(),
             start_logo: self.cfg.start_logo,
             dots: self.cfg.dots,
+            mac_zoom: self.cfg.zoom && self.cfg.mac_zoom,
             trash: self.cfg.trash.then(|| self.trash_cell(i)),
             start: self.cfg.start,
             battery: self.battery,

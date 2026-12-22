@@ -785,3 +785,5 @@ Recycle Bin on the dock	סל המיחזור על המעגן
 At the far end, as the Trash on a Mac	בקצה, כמו האשפה במק
 Mac-style window previews	תצוגות מקדימות בסגנון מק
 A large picture, with the app's icon and name below it	תמונה גדולה, ומתחתיה הסמל והשם של היישום
+Zoom as on a Mac	הגדלה כמו במק
+Icons grow out of the dock and push their neighbours aside	הסמלים גדלים אל מחוץ למעגן ודוחפים את שכניהם הצידה

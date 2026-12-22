@@ -784,3 +784,5 @@ Recycle Bin on the dock	程序坞上的回收站
 At the far end, as the Trash on a Mac	放在最末端，就像 Mac 的废纸篓
 Mac-style window previews	Mac 风格的窗口预览
 A large picture, with the app's icon and name below it	大图，下方显示应用的图标和名称
+Zoom as on a Mac	像 Mac 一样放大
+Icons grow out of the dock and push their neighbours aside	图标放大并伸出程序坞，把相邻图标推开

@@ -784,3 +784,5 @@ Recycle Bin on the dock	Papelera en el dock
 At the far end, as the Trash on a Mac	Al final del todo, como la Papelera en un Mac
 Mac-style window previews	Vistas previas al estilo Mac
 A large picture, with the app's icon and name below it	Una imagen grande, con el icono y el nombre de la app debajo
+Zoom as on a Mac	Zoom como en un Mac
+Icons grow out of the dock and push their neighbours aside	Los iconos crecen fuera del dock y apartan a sus vecinos

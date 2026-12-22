@@ -229,7 +229,12 @@ impl DockParts {
     /// The same parts with every cell moved by (`dx`, `dy`): from the dock's
     /// corner to its place in a larger window.
     pub fn moved(&self, dx: f32, dy: f32) -> DockParts {
-        let m = |r: RectF| RectF { x: r.x + dx, y: r.y + dy, ..r };
+        self.mapped(|r| RectF { x: r.x + dx, y: r.y + dy, ..r })
+    }
+
+    /// The same parts with `m` applied to every cell.
+    pub fn mapped(&self, m: impl Fn(RectF) -> RectF) -> DockParts {
+        let m = &m;
         DockParts {
             len: self.len,
             start: m(self.start),

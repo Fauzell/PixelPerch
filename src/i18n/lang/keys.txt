@@ -226,6 +226,7 @@ How thick the line is over maximised windows
 IME mode
 Icon size
 Icon zoom
+Icons grow out of the dock and push their neighbours aside
 Icons grow under the pointer
 Icons on a side dock
 Images
@@ -742,6 +743,7 @@ Your calendars
 Your info
 Your {} minute timer
 Yours
+Zoom as on a Mac
 admin
 min
 not on this PC yet

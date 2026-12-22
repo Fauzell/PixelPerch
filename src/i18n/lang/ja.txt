@@ -784,3 +784,5 @@ Recycle Bin on the dock	ドックにごみ箱
 At the far end, as the Trash on a Mac	Mac のゴミ箱のように右端に置きます
 Mac-style window previews	Mac 風のウインドウプレビュー
 A large picture, with the app's icon and name below it	大きな画像の下にアプリのアイコンと名前を表示します
+Zoom as on a Mac	Mac のような拡大
+Icons grow out of the dock and push their neighbours aside	アイコンがドックからはみ出して大きくなり、隣を押しのけます

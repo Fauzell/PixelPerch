@@ -784,3 +784,5 @@ Recycle Bin on the dock	Papierkorb im Dock
 At the far end, as the Trash on a Mac	Ganz am Ende, wie der Papierkorb auf dem Mac
 Mac-style window previews	Fenstervorschau wie auf dem Mac
 A large picture, with the app's icon and name below it	Ein großes Bild, darunter Symbol und Name der App
+Zoom as on a Mac	Zoom wie auf dem Mac
+Icons grow out of the dock and push their neighbours aside	Symbole wachsen aus dem Dock und schieben ihre Nachbarn beiseite

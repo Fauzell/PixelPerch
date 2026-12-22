@@ -784,3 +784,5 @@ Recycle Bin on the dock	Thùng rác trên dock
 At the far end, as the Trash on a Mac	Ở cuối cùng, như Thùng rác trên Mac
 Mac-style window previews	Xem trước cửa sổ kiểu Mac
 A large picture, with the app's icon and name below it	Một ảnh lớn, bên dưới là biểu tượng và tên ứng dụng
+Zoom as on a Mac	Phóng to như trên Mac
+Icons grow out of the dock and push their neighbours aside	Biểu tượng lớn vượt khỏi dock và đẩy các biểu tượng bên cạnh ra

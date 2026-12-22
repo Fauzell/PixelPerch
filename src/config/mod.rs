@@ -740,6 +740,9 @@ pub struct TaskbarCfg {
     /// Previews as a Mac draws them: a large picture with the app's icon,
     /// the window's title and the app's name below it.
     pub mac_previews: bool,
+    /// The zoom as on a Mac: icons grow much larger, out of the dock, and
+    /// push their neighbours aside (with `zoom`).
+    pub mac_zoom: bool,
     /// The theme (a name in `[themes]`) the dock is drawn in; empty: the
     /// island's.
     pub theme: String,
@@ -803,6 +806,7 @@ impl Default for TaskbarCfg {
             dots: false,
             trash: false,
             mac_previews: false,
+            mac_zoom: false,
             theme: String::new(),
             start: true,
             width: BarWidth::Fit,
@@ -1221,6 +1225,7 @@ mod tests {
         assert!(!t.dots);
         assert!(!t.trash);
         assert!(!t.mac_previews);
+        assert!(!t.mac_zoom);
         let c = parse("theme = \"black\"\n[taskbar]\ntheme = \"glass\"\n").unwrap();
         assert_eq!(c.dock_theme(), &c.themes["glass"]);
         assert_eq!(c.active_theme(), &c.themes["black"]);

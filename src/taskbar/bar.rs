@@ -30,7 +30,7 @@ use super::geometry::{self, Side};
 use super::hide::{self, Hiding, Place};
 use super::drop;
 use super::layout::{BUTTON_W, Contents, DOCK_PAD, DockParts, TRAY_W, layout_dock, stretch};
-use super::lens::{GROWTH, Lens};
+use super::lens::{GROWTH, Lens, MAC_GROWTH};
 use crate::config::{BarShape, Rgba, StartLogo, StatusItem, TaskbarCfg, Theme, VerticalAlign, resolved_status_order};
 use crate::controls::panel::{battery_color, battery_glyph};
 use crate::layout::{RectF, RectI};
@@ -213,6 +213,8 @@ pub struct BarScene {
     pub start_logo: StartLogo,
     /// Running apps get a dot, and none a square behind it (`[taskbar] dots`).
     pub dots: bool,
+    /// The Mac's zoom (`[taskbar] mac_zoom`, with `zoom`).
+    pub mac_zoom: bool,
     /// With the Start button (#40).
     pub start: bool,
     /// (percent, charging); `None` on a PC without a battery.
@@ -420,8 +422,12 @@ fn rest_swell() -> f32 {
 /// How much more the dock grows under the pointer (DIP), fully in.
 const BUMP: f32 = 4.0;
 
-/// The dock's bump for `lens`, in step with its effect.
+/// The dock's bump for `lens`, in step with its effect; none for the
+/// Mac's zoom, whose icons rise out of the dock instead.
 fn bump(lens: &Lens) -> f32 {
+    if lens.mac {
+        return 0.0;
+    }
     BUMP * lens.swell() / Lens::full(0.0).swell()
 }
 
@@ -509,8 +515,9 @@ impl Bar {
         let s = self.monitor.scale;
         self.area = geometry::reserve_rect(self.monitor.rect, s, self.thick + rest_swell(), self.edge_gap(), self.side);
         // One surface big enough for any size the dock can take.
-        let more = (Lens::full(0.0).swell() * s).ceil();
-        let (mw, mh) = if self.side.is_vertical() { (more, 0.0) } else { (0.0, more) };
+        let more = ((Lens::full(0.0).swell() + mac_rise(self.icons)) * s).ceil();
+        let along = (2.0 * Lens::most_push(BUTTON_W * self.icons) * s).ceil();
+        let (mw, mh) = if self.side.is_vertical() { (more, along) } else { (along, more) };
         self.visual.resize_content(dev, self.area.width() as f32 + mw, self.area.height() as f32 + mh)?;
         if self.dock.is_some() {
             self.lens = Lens::default();
@@ -564,6 +571,9 @@ impl Bar {
     fn set_window(&mut self, r: RectI) -> Result<()> {
         let place = self.hiding.place();
         let r = if place == Place::Tucked { hide::strip_rect(r, self.monitor.rect, STRIP_PX, self.side) } else { r };
+        // The pointer's place is from the window's corner: it stays put.
+        let (was, now) = if self.side.is_vertical() { (self.rect.top, r.top) } else { (self.rect.left, r.left) };
+        self.lens.at += (was - now) as f32 / self.monitor.scale;
         self.rect = r;
         let show = if place == Place::Gone { SWP_HIDEWINDOW } else { SWP_SHOWWINDOW };
         // It keeps its place among the topmost windows: Windows may just be
@@ -743,6 +753,7 @@ impl Bar {
 
     pub fn draw(&mut self, dev: &RenderDevice, text: &TextCache, theme: &Theme, scene: BarScene) {
         let hover = scene.hover;
+        self.lens.mac = scene.mac_zoom;
         self.scene = Some(scene);
         self.lay_out();
         self.repaint(dev, text, theme);
@@ -789,9 +800,13 @@ impl Bar {
         let rest = self.dock_for(parts.len, rest_swell());
         self.rest = Some(rest);
         let swollen = !self.lens.at_rest() || self.dock.is_some_and(|d| across(d, vertical) != across(rest, vertical));
-        let res = if swollen { self.swell_to(dock, parts.len) } else { self.spring_to(dock) };
+        let res = if swollen { self.swell_to(self.pushed(dock, parts.len), parts.len) } else { self.spring_to(dock) };
         if let Err(e) = res {
             log::debug(&format!("taskbar resize failed: {e}"));
+        }
+        // Icons grown out of the dock show above it.
+        if let Err(e) = self.visual.unclip_content(self.lens.mac && !self.lens.at_rest()) {
+            log::debug(&format!("taskbar unclip failed: {e}"));
         }
         // Into window coordinates: the window can be larger than the dock.
         let at = offset_in(dock, self.rect);
@@ -807,7 +822,11 @@ impl Bar {
         if self.lens.at_rest() {
             return self.settle(dock);
         }
-        let window = self.dock_for(len, rest_swell() + BUMP);
+        let window = if self.lens.mac {
+            self.dock_for(len + 2.0 * Lens::most_push(BUTTON_W * self.icons) + 2.0, rest_swell() + mac_rise(self.icons))
+        } else {
+            self.dock_for(len, rest_swell() + BUMP)
+        };
         self.dock = Some(dock);
         self.shrinking = false;
         if self.rect != window {
@@ -817,6 +836,27 @@ impl Bar {
         }
         let (r, sh) = (self.radius_px(), self.shoulder_px());
         self.visual.set_shape(size_of_rect(dock), offset_in(dock, window), r, self.hang, sh, false)
+    }
+
+    /// The glass for `dock` under the Mac's zoom: longer at each end by as
+    /// much as the grown icons push that end (px). As it is otherwise.
+    fn pushed(&self, dock: RectI, len: f32) -> RectI {
+        if !self.lens.mac || self.lens.strength <= 0.0 {
+            return dock;
+        }
+        let s = self.monitor.scale;
+        let cell = BUTTON_W * self.icons;
+        let vertical = self.side.is_vertical();
+        let (window, start) = if vertical { (self.rect.top, dock.top) } else { (self.rect.left, dock.left) };
+        let pointer = window as f32 / s + self.lens.at;
+        let start = start as f32 / s + self.shoulder();
+        let a = (self.lens.push(start - pointer, cell) * s).round() as i32;
+        let b = (self.lens.push(start + len - pointer, cell) * s).round() as i32;
+        if vertical {
+            RectI { top: dock.top + a, bottom: dock.bottom + b, ..dock }
+        } else {
+            RectI { left: dock.left + a, right: dock.right + b, ..dock }
+        }
     }
 
     /// Paints the last scene again, where everything already is.
@@ -831,7 +871,7 @@ impl Bar {
             w: dock.width() as f32 / s - 2.0 * dx,
             h: dock.height() as f32 / s - 2.0 * dy,
         };
-        let look = Look { theme, side: self.side, lens: self.lens, hair: 1.0 / s, icons: self.icons, radius: self.radius_dip(), dots: scene.dots };
+        let look = Look { theme, side: self.side, lens: self.lens, hair: 1.0 / s, icons: self.icons, radius: self.radius_dip(), dots: scene.dots, cell: BUTTON_W * self.icons };
         let res = draw_on(self.visual.content_surface(), &dev.dwrite, text, theme, s, |p| paint(p, &self.parts, body, scene, &look));
         if let Err(e) = res {
             log::debug(&format!("taskbar draw failed: {e}"));
@@ -841,6 +881,8 @@ impl Bar {
     /// Glides the glass highlight to the part under the pointer (or fades it).
     pub fn show_hover(&mut self, part: Option<BarHit>, theme: &Theme) {
         self.hovered = part;
+        // With dots, as on a Mac, nothing lights up: an app only grows.
+        let part = part.filter(|_| !self.scene.as_ref().is_some_and(|sc| sc.dots));
         let s = self.monitor.scale;
         let vertical = self.side.is_vertical();
         // It glides straight to the size its icon is growing to.
@@ -852,10 +894,6 @@ impl Bar {
                 None => *r,
             };
             let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_) | BarHit::Trash);
-            // With dots, as on a Mac, an app under the pointer only grows.
-            if app && self.scene.as_ref().is_some_and(|sc| sc.dots) {
-                return RectF::default();
-            }
             let grows = app && full.is_some();
             let r = match hit {
                 BarHit::Tray(_) | BarHit::Chevron | BarHit::Mic | BarHit::Sound | BarHit::Quick
@@ -1028,6 +1066,8 @@ struct Look<'a> {
     radius: f32,
     /// Dots under running apps, as on a Mac.
     dots: bool,
+    /// A button's length (DIP), for how far the Mac's zoom pushes.
+    cell: f32,
 }
 
 impl Look<'_> {
@@ -1036,21 +1076,49 @@ impl Look<'_> {
         let (centre, len) = if self.side.is_vertical() { (cell.y + cell.h / 2.0, cell.h) } else { (cell.x + cell.w / 2.0, cell.w) };
         self.icons * self.lens.scale(centre, len)
     }
+
+    /// Where `r` is drawn: pushed away from the pointer by the Mac's zoom.
+    fn shift(&self, r: RectF) -> RectF {
+        let vertical = self.side.is_vertical();
+        let centre = if vertical { r.y + r.h / 2.0 } else { r.x + r.w / 2.0 };
+        let d = self.lens.push(centre - self.lens.at, self.cell);
+        if vertical { RectF { y: r.y + d, ..r } } else { RectF { x: r.x + d, ..r } }
+    }
 }
 
-fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look: &Look) {
+/// How far the Mac's zoom lets an icon rise out of the dock (DIP).
+fn mac_rise(icons: f32) -> f32 {
+    ICON * icons * MAC_GROWTH + 4.0
+}
+
+/// An icon `size` across that grows out of the dock, as on a Mac: its
+/// edge toward the screen's stays where the `base` one's is.
+fn risen(cell: RectF, side: Side, base: f32, size: f32) -> RectF {
+    let rest = centred(cell, base);
+    let c = centred(cell, size);
+    match side {
+        Side::Bottom => RectF { y: rest.y + rest.h - size, ..c },
+        Side::Top => RectF { y: rest.y, ..c },
+        Side::Left => RectF { x: rest.x, ..c },
+        Side::Right => RectF { x: rest.x + rest.w - size, ..c },
+    }
+}
+
+fn paint(p: &mut Painter, at_rest: &DockParts, body: RectF, scene: &BarScene, look: &Look) {
     let (theme, side, hair) = (look.theme, look.side, look.hair);
+    // Where everything is drawn; an app grows by where it was.
+    let parts = &at_rest.mapped(|r| look.shift(r));
     // The glass catches the light on the side facing the middle of the
     // screen; the light follows the corners round and dies away there.
     let (lit, dark) = (rim_point(body, 0.0, 0.0, side), rim_point(body, look.radius, 0.0, side));
     p.fading_stroke(&rim_path(body, look.radius, hair / 2.0, side), hair, RIM, lit, dark);
     if has_room(parts.start) {
-        windows_logo(p, parts.start, logo_colours(scene.start_logo, scene.accent), look.zoom(parts.start));
+        windows_logo(p, parts.start, logo_colours(scene.start_logo, scene.accent), look.zoom(at_rest.start));
     }
     if let Some(cell) = parts.search {
-        p.icon(GLYPH_SEARCH, cell, SEARCH_ICON * look.zoom(cell), theme.text);
+        p.icon(GLYPH_SEARCH, cell, SEARCH_ICON * look.zoom(at_rest.search.unwrap_or(cell)), theme.text);
     }
-    for (cell, t) in parts.tasks.iter().zip(&scene.tasks) {
+    for (cell, t) in at_rest.tasks.iter().zip(&scene.tasks) {
         task(p, *cell, t, scene.accent, look);
     }
     if let Some(more) = parts.more {
@@ -1101,7 +1169,7 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     if let (Some(cell), Some(now)) = (parts.clock, &scene.clock) {
         clock(p, cell, theme, now, look.icons);
     }
-    if let (Some(cell), Some(t)) = (parts.trash, &scene.trash) {
+    if let (Some(cell), Some(t)) = (at_rest.trash, &scene.trash) {
         task(p, cell, t, scene.accent, look);
     }
     if let Some(cell) = parts.desktop.filter(|_| scene.desktop_line) {
@@ -1131,10 +1199,11 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
         None
     };
     let zoom = look.zoom(cell);
+    let cell = look.shift(cell);
     if let Some(c) = back {
         p.round_rect(highlight_rect(cell, side, zoom), HIGHLIGHT_RADIUS * zoom, c);
     }
-    let icon = centred(cell, ICON * zoom);
+    let icon = if look.lens.mac { risen(cell, side, ICON * look.icons, ICON * zoom) } else { centred(cell, ICON * zoom) };
     match (&t.icon, &t.large) {
         (_, Some(large)) if zoom >= ZOOM_MIN => p.scaled_image(large, icon),
         (Some(bmp), _) => p.crisp_image(bmp, icon),
@@ -1147,7 +1216,7 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
         p.text(n, r, &st);
     }
     if t.running && look.dots {
-        let r = dot_rect(cell, side, zoom);
+        let r = dot_rect(cell, side, if look.lens.mac { look.icons } else { zoom });
         p.circle(r.x + r.w / 2.0, r.y + r.h / 2.0, DOT / 2.0, Rgba(theme.text.0, theme.text.1, theme.text.2, DOT_ALPHA));
     } else if t.running {
         let c = if t.active { accent } else { theme.subtext };
@@ -1501,7 +1570,7 @@ mod tests {
     fn a_secondary_dock_without_a_tray_keeps_only_the_clock_after_apps() {
         let make = || BarScene {
             clock: Some(("16:00".into(), "17/12/2026".into())),
-            accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent, dots: false, trash: None,
+            accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent, dots: false, mac_zoom: false, trash: None,
             mic: Some(Mic { muted: false, in_use: false }),
             lang: Some(super::super::lang::LangLabel { lang: "ZHO".into(), region: "CN".into() }),
             battery: Some((80, true)), net: Some(Net::Wired), net_rates: Some((1.0, 2.0)),
@@ -1680,6 +1749,11 @@ mod tests {
 
     /// The dock with made-up apps, at the bottom of `h` DIP.
     fn picture(name: &str, h: f32, lens: impl Fn(f32) -> Lens) {
+        picture_as(name, h, lens, false);
+    }
+
+    /// The same; `mac` with dots and the Mac's zoom, room around for it.
+    fn picture_as(name: &str, h: f32, lens: impl Fn(f32) -> Lens, mac: bool) {
         use crate::ui::painter::shot;
         let app = |p: &mut Painter, glyph, c, (running, active), badge: Option<&str>| TaskCell {
             icon: Some(shot::app_icon(p, 40, glyph, c)),
@@ -1693,10 +1767,13 @@ mod tests {
             search: true, tasks: 8, chevron: true, mic: true, lang: true, net: true,
             net_speed: true, battery: true, clock: true, desktop: true, ..Contents::default()
         };
-        let w = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
-        let lens = lens(w);
-        let thick = THICK + lens.swell();
-        let parts = layout_dock(thick, 1200.0, false, contents, BUTTON_W).moved(0.0, h - thick);
+        let len = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
+        let margin = if mac { Lens::most_push(BUTTON_W).ceil() } else { 0.0 };
+        let mut lens = lens(len);
+        lens.at += margin;
+        let thick = THICK + if mac { rest_swell() } else { lens.swell() };
+        let parts = layout_dock(thick, 1200.0, false, contents, BUTTON_W).moved(margin, h - thick);
+        let w = len + 2.0 * margin;
         shot::clear(name, w as u32, h as u32, |p| {
             let tasks = vec![
                 app(p, '\u{E8B7}', Rgba(0xEA, 0xB3, 0x08, 0xFF), (true, false), None),
@@ -1716,7 +1793,7 @@ mod tests {
                 search: true,
                 mic: Some(Mic { muted: false, in_use: false }),
                 lang: Some(super::super::lang::LangLabel { lang: "ENG".into(), region: "IN".into() }),
-                start_logo: StartLogo::Accent, dots: false, trash: None,
+                start_logo: StartLogo::Accent, dots: mac, mac_zoom: mac, trash: None,
                 start: true,
                 battery: Some((84, false)),
                 net: Some(Net::Wifi(Some(3))),
@@ -1729,8 +1806,11 @@ mod tests {
                 desktop: true,
                 desktop_line: true,
             };
-            let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS, dots: false };
-            paint(p, &parts, RectF { x: 0.0, y: h - thick, w, h: thick }, &scene, &look);
+            let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS, dots: mac, cell: BUTTON_W };
+            let (a, b) = (lens.push(margin - lens.at, BUTTON_W), lens.push(margin + len - lens.at, BUTTON_W));
+            let body = RectF { x: margin + a, y: h - thick, w: len + b - a, h: thick };
+            p.round_rect(body, DOCK_RADIUS, Rgba(0x2A, 0x2A, 0x2E, if mac { 0xE0 } else { 0 }));
+            paint(p, &parts, body, &scene, &look);
         });
     }
 
@@ -1747,8 +1827,16 @@ mod tests {
         const FRAMES: u32 = 44;
         for i in 0..FRAMES {
             let strength = (i.min(FRAMES - 1 - i) as f32 / 4.0).min(1.0);
-            picture(&format!("film-dock-{i:03}"), THICK + 10.0, |w| Lens { at: w * (0.08 + 0.6 * i as f32 / (FRAMES - 1) as f32), strength, on: true });
+            picture(&format!("film-dock-{i:03}"), THICK + 10.0, |w| Lens { at: w * (0.08 + 0.6 * i as f32 / (FRAMES - 1) as f32), strength, on: true, mac: false });
         }
+    }
+
+    #[test]
+    #[ignore = "a picture of the Mac's zoom"]
+    fn picture_mac_zoom() {
+        let rise = mac_rise(1.0);
+        picture_as("dock-mac-zoom", THICK + rest_swell() + rise, |w| Lens { at: w * 0.25, strength: 1.0, on: true, mac: true }, true);
+        picture_as("dock-mac-zoom-mid", THICK + rest_swell() + rise, |w| Lens { at: w * 0.3, strength: 0.5, on: true, mac: true }, true);
     }
 }
 

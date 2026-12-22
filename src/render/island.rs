@@ -44,6 +44,10 @@ pub struct IslandVisual {
     backdrop: SpriteVisual,
     tint: SpriteVisual,
     content: SpriteVisual,
+    /// What holds the highlight; the content goes back above it.
+    hl_layer: ContainerVisual,
+    /// The content shows outside the shape (see `unclip_content`).
+    unclipped: bool,
     /// The glass highlight under the hovered taskbar icon.
     hl: SpriteVisual,
     hl_geo: CompositionRoundedRectangleGeometry,
@@ -240,6 +244,8 @@ impl IslandVisual {
             hl,
             hl_geo,
             hl_on: false,
+            hl_layer,
+            unclipped: false,
             bar,
             bar_geo,
             seen: true,
@@ -580,6 +586,30 @@ impl IslandVisual {
         brush.SetVerticalAlignmentRatio(0.0)?;
         self.content.SetBrush(&brush)?;
         self.content.SetSize(Vector2 { x: w, y: h })
+    }
+
+    /// Lets the content show outside the shape (the dock's icons growing
+    /// out of it, as on a Mac), or keeps it inside again. It stays where
+    /// it is in the window either way.
+    pub fn unclip_content(&mut self, out: bool) -> Result<()> {
+        if self.unclipped == out {
+            return Ok(());
+        }
+        self.unclipped = out;
+        let c = &self.dev_compositor;
+        let pin = if out {
+            self.island.Children()?.Remove(&self.content)?;
+            self.root.Children()?.InsertAtTop(&self.content)?;
+            c.CreateExpressionAnimationWithExpression(&HSTRING::from("anchor.at"))?
+        } else {
+            self.root.Children()?.Remove(&self.content)?;
+            self.island.Children()?.InsertAbove(&self.content, &self.hl_layer)?;
+            let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from("anchor.at - island.Offset"))?;
+            e.SetReferenceParameter(&HSTRING::from("island"), &self.island)?;
+            e
+        };
+        pin.SetReferenceParameter(&HSTRING::from("anchor"), &self.anchor)?;
+        self.content.StartAnimation(&HSTRING::from("Offset"), &pin)
     }
 
     pub fn content_surface(&self) -> &CompositionDrawingSurface {
