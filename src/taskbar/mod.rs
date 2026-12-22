@@ -34,6 +34,7 @@ pub mod numkeys;
 pub mod peek;
 mod peekbar;
 mod quick;
+pub mod strip;
 pub mod pins;
 mod relaunch;
 pub mod tasks;
@@ -875,7 +876,12 @@ impl Host {
     fn scene(&mut self, i: usize) -> BarScene {
         let hwnd = self.bars[i].hwnd;
         let tasks = self.task_cells(i);
-        let (tray, chevron) = self.tray_scene(i);
+        let (mut tray, mut chevron) = self.tray_scene(i);
+        // The strip at the top shows them (`strip.rs`): no icons, no "^".
+        if self.cfg.tray_in_strip {
+            tray.clear();
+            chevron = None;
+        }
         BarScene {
             clock: self.cfg.clock.then(|| if self.side.is_vertical() { clock::clock_text_short() } else { clock::clock_text() }),
             accent: self.theme.accent,
@@ -1416,6 +1422,12 @@ impl Host {
             return self.on_peek(msg, lp);
         }
         let i = self.bar_index(hwnd)?;
+        if msg == strip::message() {
+            self.refresh_tray();
+            let text = strip::lines(self.tray_view.shown.iter().chain(self.tray_view.more.iter()));
+            strip::answer(wp.0 as isize, &text);
+            return Some(LRESULT(0));
+        }
         if msg != 0 && msg == SHELL_MSG.get() {
             if wp.0 as u32 == HSHELL_GETMINRECT {
                 return Some(self.min_rect(lp.0));

@@ -704,6 +704,9 @@ pub struct TaskbarCfg {
     pub tray: BarMonitors,
     /// Tray icons on the dock beside "^"; off, all of them wait under it.
     pub tray_icons: bool,
+    /// Another program shows the tray's icons (the JalurAtas strip, asking
+    /// through `taskbar/strip.rs`): the dock shows neither them nor "^".
+    pub tray_in_strip: bool,
     /// Unread notifications counted on the app icons.
     pub badges: bool,
     /// Icons grow under the pointer.
@@ -801,6 +804,7 @@ impl Default for TaskbarCfg {
             apps: BarApps::All,
             tray: BarMonitors::Primary,
             tray_icons: true,
+            tray_in_strip: false,
             badges: true,
             zoom: true,
             speed: BarSpeed::Normal,
