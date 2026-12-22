@@ -779,3 +779,6 @@ Tray icons on the dock	독에 트레이 아이콘
 Off: they all wait under the ^ button	끄면 모두 ^ 버튼 안에 들어갑니다
 Dots under running apps	실행 중인 앱 아래 점
 As on a Mac: no square behind the app in front	Mac처럼 앞에 있는 앱 뒤에 사각형을 그리지 않습니다
+Recycle Bin	휴지통
+Recycle Bin on the dock	독에 휴지통
+At the far end, as the Trash on a Mac	Mac의 휴지통처럼 맨 끝에 둡니다

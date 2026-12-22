@@ -1007,6 +1007,7 @@ impl App {
         let island = &self.cfg.current.island;
         let want = island.reserve.then(|| crate::layout::reserved_strip(self.monitor.rect, self.monitor.scale, island));
         self.reserved = taskbar::appbar::apply(self.hwnd(), taskbar::geometry::Side::Top, self.reserved, want);
+        taskbar::island_strip(want);
         if want.is_some() && self.reserved.is_none() {
             log::debug("island: Windows wouldn't keep room for it");
         }

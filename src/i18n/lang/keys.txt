@@ -37,6 +37,7 @@ Apps, Windows settings and your files, by name
 Area
 As on a Mac: no square behind the app in front
 Assistants
+At the far end, as the Trash on a Mac
 Auto
 Auto-hide
 Automatic
@@ -471,6 +472,8 @@ Rain
 Ready to paste; each one is saved in your Screenshots folder too
 Recent
 Recovery
+Recycle Bin
+Recycle Bin on the dock
 Reminder
 Remote Desktop
 Remove

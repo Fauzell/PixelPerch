@@ -63,6 +63,8 @@ pub struct DockParts {
     pub battery: Option<RectF>,
     /// Only when it's switched on (the notch shows the time too).
     pub clock: Option<RectF>,
+    /// The Recycle Bin, an app's size, before the Show desktop strip.
+    pub trash: Option<RectF>,
     /// The "Show desktop" strip, when it's switched on.
     pub desktop: Option<RectF>,
 }
@@ -86,6 +88,7 @@ pub struct Contents {
     pub quick: bool,
     pub battery: bool,
     pub clock: bool,
+    pub trash: bool,
     pub desktop: bool,
     pub status_order: [StatusItem; 8],
 }
@@ -94,7 +97,7 @@ impl Contents {
     const EMPTY: Self = Self {
         no_start: false, search: false, tasks: 0, tray: 0, chevron: false,
         mic: false, lang: false, net: false, net_speed: false, sound: false,
-        quick: false, battery: false, clock: false, desktop: false,
+        quick: false, battery: false, clock: false, trash: false, desktop: false,
         status_order: DEFAULT_STATUS_ORDER,
     };
 }
@@ -108,7 +111,7 @@ impl Default for Contents {
 /// Lays out a dock `thick` DIPs thick that may be at most `max_len` long,
 /// with Start's and the apps' buttons `button` long.
 pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents, button: f32) -> DockParts {
-    let Contents { no_start, search, tasks, tray, chevron, mic, lang, net, net_speed, sound, quick, battery, clock, desktop, status_order } = contents;
+    let Contents { no_start, search, tasks, tray, chevron, mic, lang, net, net_speed, sound, quick, battery, clock, trash, desktop, status_order } = contents;
     // The status area grows with the apps' icons, so the tray and the rest
     // stay in the same proportion to them.
     let k = button / BUTTON_W;
@@ -121,7 +124,8 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let battery_len = if battery { battery_len } else { 0.0 };
     let clock_len = if clock { clock_len } else { 0.0 };
     // With nothing after it, there is nothing to divide.
-    let divider_len = if tray > 0 || chevron || mic || lang || net || sound || quick || battery || clock || desktop { DIVIDER } else { 0.0 };
+    let divider_len = if tray > 0 || chevron || mic || lang || net || sound || quick || battery || clock || trash || desktop { DIVIDER } else { 0.0 };
+    let trash_len = if trash { button } else { 0.0 };
     let desktop_len = if desktop { DESKTOP_W } else { 0.0 };
     let mic_len = if mic { tray_w } else { 0.0 };
     let net_len = match (net, net_speed, vertical) {
@@ -138,7 +142,7 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
         (true, false) => LANG_LEN * k,
         (true, true) => LANG_LEN_V * k,
     };
-    let tail = divider_len + if chevron { chevron_w } else { 0.0 } + tray_w * tray as f32 + mic_len + lang_len + icons_len + battery_len + clock_len + desktop_len;
+    let tail = divider_len + if chevron { chevron_w } else { 0.0 } + tray_w * tray as f32 + mic_len + lang_len + icons_len + battery_len + clock_len + trash_len + desktop_len;
     let search_len = if search { button } else { 0.0 };
     let start_len = if no_start { 0.0 } else { button };
     let fixed = DOCK_PAD + start_len + search_len + tail + DOCK_PAD;
@@ -177,6 +181,7 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
             StatusItem::Clock => parts.clock = clock.then(|| take(clock_len)),
         }
     }
+    parts.trash = trash.then(|| take(trash_len));
     parts.desktop = desktop.then(|| take(desktop_len));
     parts.len = at + DOCK_PAD;
     parts
@@ -215,6 +220,7 @@ pub fn stretch(parts: &DockParts, span: f32, vertical: bool, top: bool) -> DockP
         quick: parts.quick.map(t),
         battery: parts.battery.map(t),
         clock: parts.clock.map(t),
+        trash: parts.trash.map(t),
         desktop: parts.desktop.map(t),
     }
 }
@@ -240,6 +246,7 @@ impl DockParts {
             quick: self.quick.map(m),
             battery: self.battery.map(m),
             clock: self.clock.map(m),
+            trash: self.trash.map(m),
             desktop: self.desktop.map(m),
         }
     }
@@ -569,5 +576,23 @@ mod tests {
     #[test]
     fn zero_tasks_still_place_the_start_button() {
         assert_eq!(layout_dock(48.0, 1536.0, false, ENDS, BUTTON_W).start.w, 36.0);
+    }
+}
+
+#[cfg(test)]
+mod trash_tests {
+    use super::*;
+
+    #[test]
+    fn the_trash_is_an_app_sized_cell_after_the_tray_and_before_the_desktop_strip() {
+        let c = Contents { tasks: 3, chevron: true, trash: true, desktop: true, ..Contents::default() };
+        let p = layout_dock(48.0, 1536.0, false, c, BUTTON_W);
+        let (t, chev, d) = (p.trash.unwrap(), p.chevron.unwrap(), p.desktop.unwrap());
+        assert_eq!(t.w, BUTTON_W);
+        assert!(t.x >= chev.x + chev.w && t.x + t.w <= d.x);
+        // With only the trash after the apps, there is still a divider.
+        let alone = layout_dock(48.0, 1536.0, false, Contents { tasks: 2, trash: true, ..Contents::default() }, BUTTON_W);
+        assert!(alone.divider.w > 0.0 && alone.trash.unwrap().x >= alone.divider.x + alone.divider.w);
+        assert_eq!(alone.len, alone.trash.unwrap().x + BUTTON_W + DOCK_PAD);
     }
 }

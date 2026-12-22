@@ -374,7 +374,44 @@ impl OpenFlyout {
     }
 }
 
+/// What the Recycle Bin is to the shell: its picture and what a click opens.
+pub const TRASH: &str = "shell:RecycleBinFolder";
+
+/// How long whether the Recycle Bin holds anything is taken as known (ms):
+/// the dock is drawn often, and asking reads every drive's bin.
+const TRASH_LOOK_MS: u64 = 3_000;
+
+thread_local! {
+    static TRASH_FULL: std::cell::Cell<(u64, bool)> = const { std::cell::Cell::new((0, false)) };
+}
+
+/// Whether anything is in the Recycle Bin, asked at most every `TRASH_LOOK_MS`.
+fn trash_full() -> bool {
+    let now = now_ms();
+    let (at, full) = TRASH_FULL.get();
+    if at != 0 && now.saturating_sub(at) < TRASH_LOOK_MS {
+        return full;
+    }
+    let mut info = windows::Win32::UI::Shell::SHQUERYRBINFO { cbSize: size_of::<windows::Win32::UI::Shell::SHQUERYRBINFO>() as u32, ..Default::default() };
+    let full = unsafe { windows::Win32::UI::Shell::SHQueryRecycleBinW(windows::core::PCWSTR::null(), &mut info) }.is_ok() && info.i64NumItems > 0;
+    TRASH_FULL.set((now, full));
+    full
+}
+
 impl Host {
+    /// The Recycle Bin's button, for a bar at `scale`: empty or full, as the
+    /// shell draws it.
+    pub(super) fn trash_cell(&mut self, i: usize) -> TaskCell {
+        let scale = self.bars[i].monitor.scale;
+        let px = icons::native_icon_px(ICON, scale);
+        let large_px = LARGE_PX.max(icons::native_icon_px(ICON * 2.0, scale));
+        let key = if trash_full() { "trash:full" } else { "trash:empty" };
+        let sources = [TRASH.to_string()];
+        let icon = self.icons.get(&self.dev, key, &sources, px);
+        let large = if self.cfg.zoom { self.icons.get_zoom(&self.dev, key, &sources, px, large_px) } else { None };
+        TaskCell { icon, large, badge: None, running: false, active: false, flashing: false }
+    }
+
     /// One button per app, for a bar at `scale`.
     pub(super) fn task_cells(&mut self, i: usize) -> Vec<TaskCell> {
         let scale = self.bars[i].monitor.scale;

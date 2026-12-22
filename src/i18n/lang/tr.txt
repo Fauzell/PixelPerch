@@ -779,3 +779,6 @@ Tray icons on the dock	Dock üzerinde tepsi simgeleri
 Off: they all wait under the ^ button	Kapalı: hepsi ^ düğmesinin altında bekler
 Dots under running apps	Açık uygulamaların altında nokta
 As on a Mac: no square behind the app in front	Mac'teki gibi: öndeki uygulamanın arkasında kare yok
+Recycle Bin	Geri Dönüşüm Kutusu
+Recycle Bin on the dock	Dock üzerinde Geri Dönüşüm Kutusu
+At the far end, as the Trash on a Mac	En sonda, Mac'teki Çöp gibi

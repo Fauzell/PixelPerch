@@ -779,3 +779,6 @@ Tray icons on the dock	डॉक पर ट्रे आइकन
 Off: they all wait under the ^ button	बंद: सभी ^ बटन के नीचे रहते हैं
 Dots under running apps	चल रहे ऐप के नीचे बिंदु
 As on a Mac: no square behind the app in front	Mac की तरह: सामने वाले ऐप के पीछे कोई चौकोर नहीं
+Recycle Bin	रीसायकल बिन
+Recycle Bin on the dock	डॉक पर रीसायकल बिन
+At the far end, as the Trash on a Mac	सबसे आख़िर में, Mac के ट्रैश की तरह

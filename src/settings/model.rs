@@ -461,6 +461,7 @@ pub fn pages() -> Vec<Page> {
                         },
                     },
                 ),
+                row(k!("Recycle Bin on the dock"), k!("At the far end, as the Trash on a Mac"), toggle("taskbar", "trash", |c| c.taskbar.trash)),
                 row(k!("Dots under running apps"), k!("As on a Mac: no square behind the app in front"), toggle("taskbar", "dots", |c| c.taskbar.dots)),
                 row(k!("Black and white icons"), k!("Apps and tray icons in shades of grey"), toggle("taskbar", "mono", |c| c.taskbar.mono)),
                 row(k!("Start on the dock"), k!("Off: the Windows key still opens Start"), toggle("taskbar", "start", |c| c.taskbar.start)),
@@ -751,7 +752,7 @@ mod tests {
             .collect();
         assert_eq!(
             keys,
-            ["enabled", "shape", "width", "edge", "vertical_align", "autohide", "hide", "under", "monitors", "apps", "tray", "tray_icons", "badges", "start_logo", "dots", "mono", "start", "search", "mic", "network", "net_speed", "sound", "language", "ime", "battery", "quick", "clock", "wheel_volume", "desktop", "desktop_line", "zoom", "speed", "height", "icons", "gap"]
+            ["enabled", "shape", "width", "edge", "vertical_align", "autohide", "hide", "under", "monitors", "apps", "tray", "tray_icons", "badges", "start_logo", "trash", "dots", "mono", "start", "search", "mic", "network", "net_speed", "sound", "language", "ime", "battery", "quick", "clock", "wheel_volume", "desktop", "desktop_line", "zoom", "speed", "height", "icons", "gap"]
         );
     }
 

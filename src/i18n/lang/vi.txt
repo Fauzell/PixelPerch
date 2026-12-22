@@ -779,3 +779,6 @@ Tray icons on the dock	Biểu tượng khay trên dock
 Off: they all wait under the ^ button	Tắt: tất cả nằm trong nút ^
 Dots under running apps	Dấu chấm dưới ứng dụng đang chạy
 As on a Mac: no square behind the app in front	Như trên Mac: không có ô vuông sau ứng dụng phía trước
+Recycle Bin	Thùng rác
+Recycle Bin on the dock	Thùng rác trên dock
+At the far end, as the Trash on a Mac	Ở cuối cùng, như Thùng rác trên Mac

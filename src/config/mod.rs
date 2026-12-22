@@ -735,6 +735,8 @@ pub struct TaskbarCfg {
     pub mono: bool,
     /// A dot under each running app and no square behind any, as on a Mac.
     pub dots: bool,
+    /// The Recycle Bin at the dock's far end, as the Trash on a Mac.
+    pub trash: bool,
     /// The theme (a name in `[themes]`) the dock is drawn in; empty: the
     /// island's.
     pub theme: String,
@@ -796,6 +798,7 @@ impl Default for TaskbarCfg {
             start_logo: StartLogo::Accent,
             mono: false,
             dots: false,
+            trash: false,
             theme: String::new(),
             start: true,
             width: BarWidth::Fit,
@@ -1212,6 +1215,7 @@ mod tests {
         assert!(!t.mono);
         assert!(t.tray_icons);
         assert!(!t.dots);
+        assert!(!t.trash);
         let c = parse("theme = \"black\"\n[taskbar]\ntheme = \"glass\"\n").unwrap();
         assert_eq!(c.dock_theme(), &c.themes["glass"]);
         assert_eq!(c.active_theme(), &c.themes["black"]);

@@ -230,7 +230,12 @@ copies ask the newest release for `update-arm64.json`.
 - **A Mac-like dock** (`[taskbar] dots`, `[taskbar] theme`): a dot under each
   running app and no square behind any (`dot_rect` in `bar.rs`); the dock may
   use a theme of its own from `[themes]` (`Config::dock_theme`).
-- **Pins** are imported from Windows once, then kept in the config.
+- **The Recycle Bin** (`[taskbar] trash`): an app-sized button at the dock's
+  far end (`DockParts::trash`, `Host::trash_cell`); empty or full as the shell
+  draws `shell:RecycleBinFolder`, asked at most every 3 s (`trash_full`).
+- **The island's strip and the work area**: `app.rs keep_room` tells the dock
+  the strip it keeps (`taskbar::island_strip`), and `Host::keep_space` leaves it
+  out of the work area too, so a race at sign-in can't give it to windows.- **Pins** are imported from Windows once, then kept in the config.
 - **Grouping** (`matches_pin`): when a pin and a window both name an app id, the
   id alone decides, as on Windows; else the program does. A browser's profiles
   each name their own, so each gets a button, with the icon, name and command

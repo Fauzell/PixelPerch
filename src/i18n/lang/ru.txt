@@ -779,3 +779,6 @@ Tray icons on the dock	Значки трея на доке
 Off: they all wait under the ^ button	Выкл.: все ждут под кнопкой ^
 Dots under running apps	Точки под запущенными приложениями
 As on a Mac: no square behind the app in front	Как на Mac: без квадрата за активным приложением
+Recycle Bin	Корзина
+Recycle Bin on the dock	Корзина на доке
+At the far end, as the Trash on a Mac	В самом конце, как Корзина на Mac

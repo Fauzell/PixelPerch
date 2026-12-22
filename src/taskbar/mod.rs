@@ -199,6 +199,8 @@ enum Deferred {
     Tray,
     /// Explorer made a taskbar (it restarted), or changed the work area.
     Explorer,
+    /// The island's strip changed: the work area is looked at again.
+    Space,
     /// Every notification Windows holds.
     Notifications(Vec<NotifItem>),
     /// Win and a digit (the app, and whether for a new window).
@@ -210,6 +212,10 @@ thread_local! {
     /// True while the host runs; see the module notes.
     static BUSY: Cell<bool> = const { Cell::new(false) };
     static QUEUE: RefCell<VecDeque<Deferred>> = const { RefCell::new(VecDeque::new()) };
+    /// The strip the island keeps free at the top (`[island] reserve`): the
+    /// work area the dock sets leaves it out too, so a race at sign-in
+    /// can't hand it to maximised windows.
+    static ISLAND_STRIP: Cell<Option<RectI>> = const { Cell::new(None) };
     /// Whether our bar is replacing Windows' (readable while busy).
     static ENABLED: Cell<bool> = const { Cell::new(false) };
     /// Whether the island is paused, as `App` last said; the dock menu's
@@ -395,11 +401,19 @@ fn run(job: Deferred) {
         Deferred::Close(w) => slot.iter_mut().for_each(|h| h.on_close(w)),
         Deferred::Tray => slot.iter_mut().for_each(Host::on_tray_changed),
         Deferred::Explorer => slot.iter_mut().for_each(Host::check_explorer),
+        Deferred::Space => slot.iter_mut().for_each(Host::keep_space),
         Deferred::Notifications(all) => slot.iter_mut().for_each(|h| h.on_notifications(&all)),
         Deferred::Number(n, new) => slot.iter_mut().for_each(|h| h.on_number(n, new)),
         Deferred::Pins => slot.iter_mut().for_each(Host::on_windows_pins),
         Deferred::Net => slot.iter_mut().for_each(Host::on_net_changed),
     });
+}
+
+/// The island keeps `strip` free at the top, or nothing (`None`).
+pub fn island_strip(strip: Option<RectI>) {
+    if ISLAND_STRIP.replace(strip) != strip {
+        run(Deferred::Space);
+    }
 }
 
 /// Starts, changes or stops the taskbar to match `cfg.taskbar`.
@@ -757,7 +771,8 @@ impl Host {
         let mut gone = explorer::hidden_tray_rects();
         gone.append(&mut self.held);
         let now = buttons::now_ms();
-        let held_back = workarea::keep(&gone, &here, &ours, &mut self.work_guard, now);
+        let take: Vec<RectI> = here.iter().copied().chain(ISLAND_STRIP.get()).collect();
+        let held_back = workarea::keep(&gone, &take, &ours, &mut self.work_guard, now);
         let kept: Vec<RectI> = ours.iter().chain(&here).copied().collect();
         self.held = here;
         // The island sits below a dock along the top, so it looks again.
@@ -862,6 +877,7 @@ impl Host {
             lang: self.lang.clone(),
             start_logo: self.cfg.start_logo,
             dots: self.cfg.dots,
+            trash: self.cfg.trash.then(|| self.trash_cell(i)),
             start: self.cfg.start,
             battery: self.battery,
             net: self.cfg.network.then_some(self.net),
@@ -1584,6 +1600,7 @@ fn click(h: BarHit, tx: &EventSender, battery: BatteryOpens, quick_was_open: boo
         BarHit::Search => winwatch::open_search(),
         BarHit::Clock => send_keys(&[win, u16::from(b'N')]),
         BarHit::Desktop => send_keys(&[win, u16::from(b'D')]),
+        BarHit::Trash => crate::controls::system::open(buttons::TRASH),
         BarHit::Mic => crate::controls::system::open(tray::MIC_SETTINGS),
         BarHit::Battery | BarHit::Quick | BarHit::Sound => match battery {
             BatteryOpens::Island => tx.send(AppEvent::OpenControls),

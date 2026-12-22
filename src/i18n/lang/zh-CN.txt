@@ -779,3 +779,6 @@ Tray icons on the dock	程序坞上的托盘图标
 Off: they all wait under the ^ button	关闭：全部收在 ^ 按钮中
 Dots under running apps	运行中应用下方显示圆点
 As on a Mac: no square behind the app in front	与 Mac 相同：前台应用后面不显示方块
+Recycle Bin	回收站
+Recycle Bin on the dock	程序坞上的回收站
+At the far end, as the Trash on a Mac	放在最末端，就像 Mac 的废纸篓

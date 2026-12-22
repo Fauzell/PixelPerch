@@ -780,3 +780,6 @@ Tray icons on the dock	סמלי המגש על המעגן
 Off: they all wait under the ^ button	כבוי: כולם ממתינים מתחת לכפתור ^
 Dots under running apps	נקודות מתחת ליישומים פתוחים
 As on a Mac: no square behind the app in front	כמו במק: בלי ריבוע מאחורי היישום שבחזית
+Recycle Bin	סל המיחזור
+Recycle Bin on the dock	סל המיחזור על המעגן
+At the far end, as the Trash on a Mac	בקצה, כמו האשפה במק

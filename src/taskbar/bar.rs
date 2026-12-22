@@ -149,6 +149,8 @@ pub enum BarHit {
     Quick,
     Battery,
     Clock,
+    /// The Recycle Bin.
+    Trash,
     /// The strip that shows the desktop.
     Desktop,
 }
@@ -230,6 +232,8 @@ pub struct BarScene {
     /// The "^" button when icons are kept off the dock: whether its
     /// flyout is open.
     pub chevron: Option<bool>,
+    /// The Recycle Bin's button (`[taskbar] trash`), drawn as an app's.
+    pub trash: Option<TaskCell>,
     /// With the "Show desktop" strip at the end.
     pub desktop: bool,
     /// Its short line; without it the strip shows only under the pointer.
@@ -774,6 +778,7 @@ impl Bar {
             quick: scene.quick,
             battery: scene.battery.is_some(),
             clock: scene.clock.is_some(),
+            trash: scene.trash.is_some(),
             desktop: scene.desktop,
             status_order: self.status_order,
         };
@@ -846,7 +851,7 @@ impl Bar {
                 Some(t) => RectF { y: 0.0, h: t, ..*r },
                 None => *r,
             };
-            let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_));
+            let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_) | BarHit::Trash);
             // With dots, as on a Mac, an app under the pointer only grows.
             if app && self.scene.as_ref().is_some_and(|sc| sc.dots) {
                 return RectF::default();
@@ -971,6 +976,7 @@ pub(super) fn hits_of(p: &DockParts) -> Vec<(RectF, BarHit)> {
     v.extend(p.lang.map(|r| (r, BarHit::Lang)));
     v.extend(p.battery.map(|r| (r, BarHit::Battery)));
     v.extend(p.clock.map(|r| (r, BarHit::Clock)));
+    v.extend(p.trash.map(|r| (r, BarHit::Trash)));
     v.extend(p.desktop.map(|r| (to_the_end(r), BarHit::Desktop)));
     v
 }
@@ -1094,6 +1100,9 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     }
     if let (Some(cell), Some(now)) = (parts.clock, &scene.clock) {
         clock(p, cell, theme, now, look.icons);
+    }
+    if let (Some(cell), Some(t)) = (parts.trash, &scene.trash) {
+        task(p, cell, t, scene.accent, look);
     }
     if let Some(cell) = parts.desktop.filter(|_| scene.desktop_line) {
         p.round_rect(desktop_mark(cell, side), 1.0, faint);
@@ -1492,7 +1501,7 @@ mod tests {
     fn a_secondary_dock_without_a_tray_keeps_only_the_clock_after_apps() {
         let make = || BarScene {
             clock: Some(("16:00".into(), "17/12/2026".into())),
-            accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent, dots: false,
+            accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent, dots: false, trash: None,
             mic: Some(Mic { muted: false, in_use: false }),
             lang: Some(super::super::lang::LangLabel { lang: "ZHO".into(), region: "CN".into() }),
             battery: Some((80, true)), net: Some(Net::Wired), net_rates: Some((1.0, 2.0)),
@@ -1707,7 +1716,7 @@ mod tests {
                 search: true,
                 mic: Some(Mic { muted: false, in_use: false }),
                 lang: Some(super::super::lang::LangLabel { lang: "ENG".into(), region: "IN".into() }),
-                start_logo: StartLogo::Accent, dots: false,
+                start_logo: StartLogo::Accent, dots: false, trash: None,
                 start: true,
                 battery: Some((84, false)),
                 net: Some(Net::Wifi(Some(3))),

@@ -779,3 +779,6 @@ Tray icons on the dock	Infobereichssymbole im Dock
 Off: they all wait under the ^ button	Aus: Alle warten hinter der Schaltfläche ^
 Dots under running apps	Punkte unter laufenden Apps
 As on a Mac: no square behind the app in front	Wie auf dem Mac: kein Quadrat hinter der App im Vordergrund
+Recycle Bin	Papierkorb
+Recycle Bin on the dock	Papierkorb im Dock
+At the far end, as the Trash on a Mac	Ganz am Ende, wie der Papierkorb auf dem Mac

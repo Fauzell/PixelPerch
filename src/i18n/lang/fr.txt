@@ -779,3 +779,6 @@ Tray icons on the dock	Icônes de la zone de notification dans le dock
 Off: they all wait under the ^ button	Désactivé : elles attendent toutes sous le bouton ^
 Dots under running apps	Points sous les apps ouvertes
 As on a Mac: no square behind the app in front	Comme sur un Mac : pas de carré derrière l'app au premier plan
+Recycle Bin	Corbeille
+Recycle Bin on the dock	Corbeille dans le dock
+At the far end, as the Trash on a Mac	Tout au bout, comme la Corbeille sur un Mac
