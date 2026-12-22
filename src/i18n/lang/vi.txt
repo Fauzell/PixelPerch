@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	Như trên Mac: không có ô vu�
 Recycle Bin	Thùng rác
 Recycle Bin on the dock	Thùng rác trên dock
 At the far end, as the Trash on a Mac	Ở cuối cùng, như Thùng rác trên Mac
+Mac-style window previews	Xem trước cửa sổ kiểu Mac
+A large picture, with the app's icon and name below it	Một ảnh lớn, bên dưới là biểu tượng và tên ứng dụng

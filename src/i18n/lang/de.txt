@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	Wie auf dem Mac: kein Quadrat hin
 Recycle Bin	Papierkorb
 Recycle Bin on the dock	Papierkorb im Dock
 At the far end, as the Trash on a Mac	Ganz am Ende, wie der Papierkorb auf dem Mac
+Mac-style window previews	Fenstervorschau wie auf dem Mac
+A large picture, with the app's icon and name below it	Ein großes Bild, darunter Symbol und Name der App

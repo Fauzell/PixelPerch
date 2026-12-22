@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	Como en un Mac: sin cuadro detrá
 Recycle Bin	Papelera de reciclaje
 Recycle Bin on the dock	Papelera en el dock
 At the far end, as the Trash on a Mac	Al final del todo, como la Papelera en un Mac
+Mac-style window previews	Vistas previas al estilo Mac
+A large picture, with the app's icon and name below it	Una imagen grande, con el icono y el nombre de la app debajo

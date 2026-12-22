@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	Mac की तरह: साम�
 Recycle Bin	रीसायकल बिन
 Recycle Bin on the dock	डॉक पर रीसायकल बिन
 At the far end, as the Trash on a Mac	सबसे आख़िर में, Mac के ट्रैश की तरह
+Mac-style window previews	Mac जैसी विंडो झलक
+A large picture, with the app's icon and name below it	एक बड़ी तस्वीर, नीचे ऐप का आइकन और नाम

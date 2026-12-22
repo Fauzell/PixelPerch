@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	与 Mac 相同：前台应用后�
 Recycle Bin	回收站
 Recycle Bin on the dock	程序坞上的回收站
 At the far end, as the Trash on a Mac	放在最末端，就像 Mac 的废纸篓
+Mac-style window previews	Mac 风格的窗口预览
+A large picture, with the app's icon and name below it	大图，下方显示应用的图标和名称

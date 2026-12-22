@@ -783,3 +783,5 @@ As on a Mac: no square behind the app in front	כמו במק: בלי ריבוע 
 Recycle Bin	סל המיחזור
 Recycle Bin on the dock	סל המיחזור על המעגן
 At the far end, as the Trash on a Mac	בקצה, כמו האשפה במק
+Mac-style window previews	תצוגות מקדימות בסגנון מק
+A large picture, with the app's icon and name below it	תמונה גדולה, ומתחתיה הסמל והשם של היישום

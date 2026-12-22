@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	Mac と同じく、手前のア�
 Recycle Bin	ごみ箱
 Recycle Bin on the dock	ドックにごみ箱
 At the far end, as the Trash on a Mac	Mac のゴミ箱のように右端に置きます
+Mac-style window previews	Mac 風のウインドウプレビュー
+A large picture, with the app's icon and name below it	大きな画像の下にアプリのアイコンと名前を表示します

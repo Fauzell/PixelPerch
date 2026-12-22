@@ -6,6 +6,7 @@
 use std::sync::Once;
 
 use windows::Foundation::Numerics::Vector2;
+use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION, DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE,
@@ -52,6 +53,23 @@ const HOVER_ALPHA: u8 = 0x24;
 const CARD_W: f32 = PIC_W + 2.0 * CARD_PAD;
 const CARD_H: f32 = TITLE_H + PIC_H + CARD_PAD;
 
+/// The Mac look (`[taskbar] mac_previews`): a larger picture on top, then
+/// the app's icon beside the window's title and the app's name. Windows
+/// draws the picture above everything of ours, so the icon sits below it
+/// rather than on its corner.
+const MAC_PAD: f32 = 12.0;
+const MAC_PIC_W: f32 = 288.0;
+const MAC_PIC_H: f32 = 180.0;
+const MAC_TEXT_GAP: f32 = 10.0;
+const MAC_ICON: f32 = 32.0;
+const MAC_TEXT_H: f32 = 36.0;
+const MAC_RADIUS: f32 = 18.0;
+const MAC_CARD_RADIUS: f32 = 12.0;
+const MAC_TITLE: f32 = 13.0;
+const MAC_APP: f32 = 12.0;
+const MAC_CARD_W: f32 = MAC_PIC_W + 2.0 * MAC_PAD;
+const MAC_CARD_H: f32 = MAC_PAD + MAC_PIC_H + MAC_TEXT_GAP + MAC_TEXT_H + MAC_PAD;
+
 /// One window's card (DIP, from the popup's corner).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Card {
@@ -60,10 +78,17 @@ pub struct Card {
     pub close: RectF,
     /// The box its picture is fitted into.
     pub picture: RectF,
+    /// The app's icon (the Mac look only; else empty).
+    pub icon: RectF,
+    /// The app's name, under the title (the Mac look only; else empty).
+    pub app: RectF,
 }
 
-/// `n` cards along the dock, and the popup's size.
-pub fn cards(n: usize, vertical: bool) -> (Vec<Card>, (f32, f32)) {
+/// `n` cards along the dock, and the popup's size; `mac` for the Mac look.
+pub fn cards(n: usize, vertical: bool, mac: bool) -> (Vec<Card>, (f32, f32)) {
+    if mac {
+        return mac_cards(n, vertical);
+    }
     let card = |i: usize| {
         let at = i as f32;
         let (x, y) = if vertical { (PAD, PAD + at * (CARD_H + GAP)) } else { (PAD + at * (CARD_W + GAP), PAD) };
@@ -73,6 +98,8 @@ pub fn cards(n: usize, vertical: bool) -> (Vec<Card>, (f32, f32)) {
             title: RectF { x: x + CARD_PAD, y, w: close.x - x - CARD_PAD - 4.0, h: TITLE_H },
             close,
             picture: RectF { x: x + CARD_PAD, y: y + TITLE_H, w: PIC_W, h: PIC_H },
+            icon: RectF::default(),
+            app: RectF::default(),
         }
     };
     let long = |size: f32| 2.0 * PAD + n as f32 * size + n.saturating_sub(1) as f32 * GAP;
@@ -80,9 +107,35 @@ pub fn cards(n: usize, vertical: bool) -> (Vec<Card>, (f32, f32)) {
     ((0..n).map(card).collect(), size)
 }
 
+/// The Mac look's cards: the picture on top, then the icon, title and
+/// app name; the close button at the end of that row.
+fn mac_cards(n: usize, vertical: bool) -> (Vec<Card>, (f32, f32)) {
+    let card = |i: usize| {
+        let at = i as f32;
+        let (x, y) = if vertical { (PAD, PAD + at * (MAC_CARD_H + GAP)) } else { (PAD + at * (MAC_CARD_W + GAP), PAD) };
+        let picture = RectF { x: x + MAC_PAD, y: y + MAC_PAD, w: MAC_PIC_W, h: MAC_PIC_H };
+        let row = picture.y + MAC_PIC_H + MAC_TEXT_GAP;
+        let icon = RectF { x: picture.x, y: row + (MAC_TEXT_H - MAC_ICON) / 2.0, w: MAC_ICON, h: MAC_ICON };
+        let close = RectF { x: picture.x + MAC_PIC_W - CLOSE, y: row + (MAC_TEXT_H - CLOSE) / 2.0, w: CLOSE, h: CLOSE };
+        let text_x = icon.x + MAC_ICON + 10.0;
+        let text_w = close.x - 6.0 - text_x;
+        Card {
+            rect: RectF { x, y, w: MAC_CARD_W, h: MAC_CARD_H },
+            title: RectF { x: text_x, y: row, w: text_w, h: MAC_TEXT_H / 2.0 },
+            app: RectF { x: text_x, y: row + MAC_TEXT_H / 2.0, w: text_w, h: MAC_TEXT_H / 2.0 },
+            close,
+            picture,
+            icon,
+        }
+    };
+    let long = |size: f32| 2.0 * PAD + n as f32 * size + n.saturating_sub(1) as f32 * GAP;
+    let size = if vertical { (2.0 * PAD + MAC_CARD_W, long(MAC_CARD_H)) } else { (long(MAC_CARD_W), 2.0 * PAD + MAC_CARD_H) };
+    ((0..n).map(card).collect(), size)
+}
+
 /// Whether `n` previews fit on a screen `room` DIP long (along the dock).
-pub fn fits(n: usize, vertical: bool, room: f32) -> bool {
-    let (_, (w, h)) = cards(n, vertical);
+pub fn fits(n: usize, vertical: bool, mac: bool, room: f32) -> bool {
+    let (_, (w, h)) = cards(n, vertical, mac);
     n > 0 && (if vertical { h } else { w }) + 2.0 * DOCK_GAP <= room
 }
 
@@ -190,6 +243,8 @@ pub struct Peek {
     cards: Vec<Card>,
     visual: IslandVisual,
     scale: f32,
+    /// The Mac look, with the app's name and icon.
+    mac: Option<(String, Option<ID2D1Bitmap1>)>,
     /// Dropped before the window they are on.
     thumbs: Vec<Option<Thumb>>,
 }
@@ -202,13 +257,16 @@ pub struct PeekOf<'a> {
     pub monitor: &'a MonitorInfo,
     pub side: Side,
     pub windows: Vec<isize>,
+    /// For the Mac look: the app's name and icon.
+    pub mac: Option<(String, Option<ID2D1Bitmap1>)>,
 }
 
 impl Peek {
     pub fn open(dev: &RenderDevice, theme: &Theme, of: PeekOf) -> Result<Peek> {
         register_class();
         let s = of.monitor.scale;
-        let (cards, size) = cards(of.windows.len(), of.side.is_vertical());
+        let (cards, size) = cards(of.windows.len(), of.side.is_vertical(), of.mac.is_some());
+        let radius = if of.mac.is_some() { MAC_RADIUS } else { RADIUS };
         let (w, h) = ((size.0 * s).round() as i32, (size.1 * s).round() as i32);
         let rect = geometry::beside(of.anchor, w, h, of.monitor.rect, (DOCK_GAP * s).round() as i32, of.side);
         let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP;
@@ -224,7 +282,7 @@ impl Peek {
             visual.set_pace(super::pace());
             visual.set_theme(theme)?;
             visual.resize_content(dev, w as f32, h as f32)?;
-            visual.set_shape(Vector2 { x: w as f32, y: h as f32 }, Vector2 { x: 0.0, y: 0.0 }, RADIUS * s, None, 0.0, false)?;
+            visual.set_shape(Vector2 { x: w as f32, y: h as f32 }, Vector2 { x: 0.0, y: 0.0 }, radius * s, None, 0.0, false)?;
             Ok(visual)
         })();
         let visual = match built {
@@ -251,6 +309,7 @@ impl Peek {
             cards,
             visual,
             scale: s,
+            mac: of.mac,
             thumbs: Vec::new(),
         };
         peek.add_pictures();
@@ -272,6 +331,9 @@ impl Peek {
 
     /// Draws the titles (one per window) and close buttons.
     pub fn draw(&self, dev: &RenderDevice, text: &TextCache, theme: &Theme, titles: &[(String, bool)]) {
+        if let Some((app, icon)) = &self.mac {
+            return self.draw_mac(dev, text, theme, titles, app, icon.as_ref());
+        }
         let res = draw_on(self.visual.content_surface(), &dev.dwrite, text, theme, self.scale, |p| {
             for (i, ((c, (title, front)), thumb)) in self.cards.iter().zip(titles).zip(&self.thumbs).enumerate() {
                 let st = TextStyle { size: TITLE, weight: if *front { 600 } else { 400 }, color: theme.text, align: Align::Left, ellipsis: true, ..TextStyle::default() };
@@ -279,6 +341,37 @@ impl Peek {
                 p.icon(CLOSE_GLYPH, c.close, 10.0, if self.hover == Some(PeekHit::Close(i)) { Rgba(255, 255, 255, 255) } else { theme.text });
                 if thumb.is_none() {
                     p.icon(APP_GLYPH, c.picture, 32.0, theme.subtext);
+                }
+            }
+        });
+        if let Err(e) = res {
+            log::debug(&format!("taskbar preview draw failed: {e}"));
+        }
+    }
+
+    /// The Mac look: a faint plate behind each picture, then the app's icon,
+    /// the window's title and the app's name; the close button only while
+    /// the pointer is on its card.
+    fn draw_mac(&self, dev: &RenderDevice, text: &TextCache, theme: &Theme, titles: &[(String, bool)], app: &str, icon: Option<&ID2D1Bitmap1>) {
+        let plate = Rgba(theme.text.0, theme.text.1, theme.text.2, 0x14);
+        let res = draw_on(self.visual.content_surface(), &dev.dwrite, text, theme, self.scale, |p| {
+            for (i, ((c, (title, _)), thumb)) in self.cards.iter().zip(titles).zip(&self.thumbs).enumerate() {
+                p.round_rect(c.picture, 8.0, plate);
+                if thumb.is_none() {
+                    p.icon(APP_GLYPH, c.picture, 40.0, theme.subtext);
+                }
+                match icon {
+                    Some(bmp) => p.scaled_image(bmp, c.icon),
+                    None => p.icon(APP_GLYPH, c.icon, 24.0, theme.subtext),
+                }
+                let name = if self.failed_close == Some(i) { tr("Windows refused the change") } else if title.is_empty() { app } else { title };
+                let st = TextStyle { size: MAC_TITLE, weight: 600, color: theme.text, align: Align::Left, ellipsis: true, ..TextStyle::default() };
+                p.text(name, c.title, &st);
+                let st = TextStyle { size: MAC_APP, weight: 400, color: theme.subtext, align: Align::Left, ellipsis: true, ..TextStyle::default() };
+                p.text(app, c.app, &st);
+                let on = matches!(self.hover, Some(PeekHit::Open(h) | PeekHit::Close(h)) if h == i);
+                if on {
+                    p.icon(CLOSE_GLYPH, c.close, 10.0, if self.hover == Some(PeekHit::Close(i)) { Rgba(255, 255, 255, 255) } else { theme.text });
                 }
             }
         });
@@ -308,7 +401,8 @@ impl Peek {
         let s = self.scale;
         let px = r.map(|r| RectF { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s });
         let c = if matches!(self.hover, Some(PeekHit::Close(_))) { Rgba(208, 42, 52, 240) } else { Rgba(theme.text.0, theme.text.1, theme.text.2, HOVER_ALPHA) };
-        if let Err(e) = self.visual.set_highlight_now(px, CARD_RADIUS * s, c) {
+        let radius = if self.mac.is_some() { MAC_CARD_RADIUS } else { CARD_RADIUS };
+        if let Err(e) = self.visual.set_highlight_now(px, radius * s, c) {
             log::debug(&format!("taskbar preview hover failed: {e}"));
         }
     }
@@ -331,20 +425,20 @@ mod tests {
 
     #[test]
     fn cards_run_along_the_dock_without_touching() {
-        let (v, (w, h)) = cards(3, true);
+        let (v, (w, h)) = cards(3, true, false);
         assert!(v[0].rect.x == v[2].rect.x && v[1].rect.y >= v[0].rect.y + v[0].rect.h);
         assert_eq!(h, v[2].rect.y + v[2].rect.h + PAD);
         assert_eq!(w, CARD_W + 2.0 * PAD);
-        let (row, (w, _)) = cards(3, false);
+        let (row, (w, _)) = cards(3, false, false);
         assert!(row[0].rect.y == row[2].rect.y && w == row[2].rect.x + CARD_W + PAD);
     }
 
     #[test]
     fn too_many_previews_do_not_fit() {
-        assert!(fits(5, true, 864.0));
-        assert!(!fits(6, true, 864.0));
-        assert!(fits(6, false, 1536.0));
-        assert!(!fits(0, false, 1536.0));
+        assert!(fits(5, true, false, 864.0));
+        assert!(!fits(6, true, false, 864.0));
+        assert!(fits(6, false, false, 1536.0));
+        assert!(!fits(0, false, false, 1536.0));
     }
 
     #[test]
@@ -357,12 +451,27 @@ mod tests {
 
     #[test]
     fn the_close_button_is_its_own_part_of_a_card() {
-        let (c, _) = cards(2, true);
+        let (c, _) = cards(2, true, false);
         let mid = |r: RectF| (r.x + r.w / 2.0, r.y + r.h / 2.0);
         let (x, y) = mid(c[1].close);
         assert_eq!(hit(&c, x, y), Some(PeekHit::Close(1)));
         let (x, y) = mid(c[0].picture);
         assert_eq!(hit(&c, x, y), Some(PeekHit::Open(0)));
         assert_eq!(hit(&c, 1.0, 1.0), None);
+    }
+
+    #[test]
+    fn the_mac_look_puts_the_icon_title_and_app_name_under_the_picture() {
+        let (c, (w, h)) = cards(2, false, true);
+        let k = c[0];
+        assert!(k.icon.y >= k.picture.y + k.picture.h && k.title.y >= k.picture.y + k.picture.h);
+        assert!(k.title.x >= k.icon.x + k.icon.w && k.app.y >= k.title.y + k.title.h);
+        assert!(k.close.x >= k.title.x + k.title.w && k.close.x + k.close.w <= k.rect.x + k.rect.w);
+        assert!(c[1].rect.x >= k.rect.x + k.rect.w);
+        assert_eq!((w, h), (c[1].rect.x + c[1].rect.w + PAD, k.rect.h + 2.0 * PAD));
+        let (x, y) = (k.close.x + 1.0, k.close.y + 1.0);
+        assert_eq!(hit(&c, x, y), Some(PeekHit::Close(0)));
+        // Larger than the Windows look, so fewer fit.
+        assert!(fits(4, false, true, 1536.0) && !fits(5, false, true, 1536.0));
     }
 }

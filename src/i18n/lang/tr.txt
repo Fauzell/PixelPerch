@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	Mac'teki gibi: öndeki uygulaman�
 Recycle Bin	Geri Dönüşüm Kutusu
 Recycle Bin on the dock	Dock üzerinde Geri Dönüşüm Kutusu
 At the far end, as the Trash on a Mac	En sonda, Mac'teki Çöp gibi
+Mac-style window previews	Mac tarzı pencere önizlemeleri
+A large picture, with the app's icon and name below it	Büyük bir resim, altında uygulamanın simgesi ve adı

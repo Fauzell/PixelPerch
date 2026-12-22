@@ -80,12 +80,13 @@ impl Host {
         let mon = self.bars[i].monitor.clone();
         let vertical = self.side.is_vertical();
         let room = if vertical { mon.rect.height() } else { mon.rect.width() } as f32 / mon.scale;
-        if !peek::fits(windows.len(), vertical, room) {
+        if !peek::fits(windows.len(), vertical, self.cfg.mac_previews, room) {
             self.close_peek();
             return false;
         }
         self.tip.hide();
-        let of = PeekOf { key: &key, bar: i, anchor, monitor: &mon, side: self.side, windows };
+        let mac = self.cfg.mac_previews.then(|| self.app_look(i, &key));
+        let of = PeekOf { key: &key, bar: i, anchor, monitor: &mon, side: self.side, windows, mac };
         match Peek::open(&self.dev, &self.theme, of) {
             Ok(p) => {
                 self.draw_peek(&p);
@@ -281,7 +282,7 @@ mod tests {
         };
         use windows::core::w;
         // Hidden, owned by this test thread. Never send input to the desktop.
-        let (cards, _) = peek::cards(1, false);
+        let (cards, _) = peek::cards(1, false, false);
         let hit = peek::hit(&cards, 309.0 / 1.5, 30.0 / 1.5);
         assert_eq!(click_action(hit.map(|h| (h, false)), hit, false), Some((0, true)));
         unsafe {

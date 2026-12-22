@@ -412,6 +412,17 @@ impl Host {
         TaskCell { icon, large, badge: None, running: false, active: false, flashing: false }
     }
 
+    /// App `key`'s name and its largest icon, for the Mac look's previews.
+    pub(super) fn app_look(&mut self, i: usize, key: &str) -> (String, Option<ID2D1Bitmap1>) {
+        let Some(g) = self.bar_groups(i).into_iter().find(|g| g.key == key) else { return (String::new(), None) };
+        let scale = self.bars[i].monitor.scale;
+        let px = icons::native_icon_px(ICON, scale);
+        let large_px = LARGE_PX.max(icons::native_icon_px(ICON * 2.0, scale));
+        let sources = self.icon_sources(&g);
+        let icon = self.icons.get_zoom(&self.dev, &g.key, &sources, px, large_px).or_else(|| self.icons.get(&self.dev, &g.key, &sources, px));
+        (self.group_name(&g), icon)
+    }
+
     /// One button per app, for a bar at `scale`.
     pub(super) fn task_cells(&mut self, i: usize) -> Vec<TaskCell> {
         let scale = self.bars[i].monitor.scale;

@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	Comme sur un Mac : pas de carré 
 Recycle Bin	Corbeille
 Recycle Bin on the dock	Corbeille dans le dock
 At the far end, as the Trash on a Mac	Tout au bout, comme la Corbeille sur un Mac
+Mac-style window previews	Aperçus des fenêtres façon Mac
+A large picture, with the app's icon and name below it	Une grande image, avec l'icône et le nom de l'app en dessous

@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	Как на Mac: без квад�
 Recycle Bin	Корзина
 Recycle Bin on the dock	Корзина на доке
 At the far end, as the Trash on a Mac	В самом конце, как Корзина на Mac
+Mac-style window previews	Превью окон как на Mac
+A large picture, with the app's icon and name below it	Большая картинка, под ней значок и имя приложения

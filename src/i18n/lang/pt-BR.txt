@@ -782,3 +782,5 @@ As on a Mac: no square behind the app in front	Como no Mac: sem quadrado atrás 
 Recycle Bin	Lixeira
 Recycle Bin on the dock	Lixeira no dock
 At the far end, as the Trash on a Mac	Bem no fim, como o Lixo no Mac
+Mac-style window previews	Prévias de janelas no estilo Mac
+A large picture, with the app's icon and name below it	Uma imagem grande, com o ícone e o nome do app embaixo

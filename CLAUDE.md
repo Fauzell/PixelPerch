@@ -233,7 +233,11 @@ copies ask the newest release for `update-arm64.json`.
 - **The Recycle Bin** (`[taskbar] trash`): an app-sized button at the dock's
   far end (`DockParts::trash`, `Host::trash_cell`); empty or full as the shell
   draws `shell:RecycleBinFolder`, asked at most every 3 s (`trash_full`).
-- **The island's strip and the work area**: `app.rs keep_room` tells the dock
+- **Mac-style previews** (`[taskbar] mac_previews`): larger cards with the
+  app's icon, the window's title and the app's name under the picture
+  (`peek::mac_cards`, `Host::app_look`). DWM draws the picture above our
+  content, so nothing of ours can overlap it: the icon sits below, and the
+  picture's corners stay square.- **The island's strip and the work area**: `app.rs keep_room` tells the dock
   the strip it keeps (`taskbar::island_strip`), and `Host::keep_space` leaves it
   out of the work area too, so a race at sign-in can't give it to windows.- **Pins** are imported from Windows once, then kept in the config.
 - **Grouping** (`matches_pin`): when a pin and a window both name an app id, the
