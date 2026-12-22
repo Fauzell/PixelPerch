@@ -2559,6 +2559,11 @@ impl App {
                     let _ = KillTimer(Some(self.hwnd()), TIMER_COLLAPSE);
                 }
                 self.track_leave();
+                // With no wait set, the pointer on the closed island opens it
+                // at once instead of at the next look (up to `POLL_MS`).
+                if self.size != SizeClass::Expanded && self.cfg.current.island.hover_delay_ms == 0 {
+                    self.on_poll();
+                }
                 if self.size == SizeClass::Expanded && !touch::from_finger() {
                     let (x, y) = self.dip_from_lparam(lparam);
                     self.hover.set_pointer(Some((x, y)));

@@ -25,6 +25,9 @@ pub struct Lens {
     pub on: bool,
     /// The Mac's zoom.
     pub mac: bool,
+    /// The part of a button that is gap, not icon (0 to 1): only icons
+    /// grow, so the gaps between them stay as they are.
+    pub gap: f32,
 }
 
 impl Lens {
@@ -51,7 +54,7 @@ impl Lens {
         let span = MAC_SPAN;
         let u = off.abs().min(span);
         let room = u / 2.0 + span / (2.0 * std::f32::consts::PI) * (std::f32::consts::PI * u / span).sin();
-        off.signum() * MAC_GROWTH * self.eased() * room
+        off.signum() * MAC_GROWTH * self.eased() * room * (1.0 - self.gap.clamp(0.0, 0.9))
     }
 
     /// The most `push` can be, either way (DIP).
@@ -71,7 +74,7 @@ impl Lens {
 
     /// The effect fully in, right at `centre`.
     pub fn full(centre: f32) -> Lens {
-        Lens { at: centre, strength: 1.0, on: true, mac: false }
+        Lens { at: centre, strength: 1.0, on: true, mac: false, gap: 0.0 }
     }
 
     /// Neither in nor coming.
@@ -95,7 +98,7 @@ mod tests {
 
     #[test]
     fn the_icon_under_the_pointer_grows_most_and_far_ones_not_at_all() {
-        let l = Lens { at: 100.0, strength: 1.0, on: true, mac: false };
+        let l = Lens { at: 100.0, strength: 1.0, on: true, mac: false, gap: 0.0 };
         assert!((l.scale(100.0, 36.0) - (1.0 + GROWTH)).abs() < 1e-5);
         let (near, next) = (l.scale(136.0, 36.0), l.scale(160.0, 36.0));
         assert!(near > next && next > 1.0);
@@ -122,20 +125,20 @@ mod tests {
 
     #[test]
     fn it_comes_and_goes_in_steps_and_then_rests() {
-        assert_eq!(run(Lens { at: 0.0, strength: 0.0, on: true, mac: false }, 1.0), (1.0, 8));
-        assert_eq!(run(Lens { at: 0.0, strength: 1.0, on: false, mac: false }, 1.0), (0.0, 8));
+        assert_eq!(run(Lens { at: 0.0, strength: 0.0, on: true, mac: false, gap: 0.0 }, 1.0), (1.0, 8));
+        assert_eq!(run(Lens { at: 0.0, strength: 1.0, on: false, mac: false, gap: 0.0 }, 1.0), (0.0, 8));
     }
 
     #[test]
     fn a_calm_dock_zooms_in_more_steps_and_a_quick_one_in_fewer() {
-        let steps = |pace| run(Lens { at: 0.0, strength: 0.0, on: true, mac: false }, pace);
+        let steps = |pace| run(Lens { at: 0.0, strength: 0.0, on: true, mac: false, gap: 0.0 }, pace);
         assert_eq!(steps(1.5).0, 1.0);
         assert!(steps(1.5).1 > 8 && steps(0.6).1 < 8, "{:?} {:?}", steps(1.5), steps(0.6));
     }
 
     #[test]
     fn the_mac_zoom_grows_more_and_pushes_neighbours_away_from_the_pointer() {
-        let l = Lens { at: 100.0, strength: 1.0, on: true, mac: true };
+        let l = Lens { at: 100.0, strength: 1.0, on: true, mac: true, gap: 0.0 };
         assert!((l.scale(100.0, 40.0) - (1.0 + MAC_GROWTH)).abs() < 1e-5);
         assert!(l.scale(100.0 + MAC_SPAN - 1.0, 40.0) > 1.0 && l.scale(100.0 + MAC_SPAN + 1.0, 40.0) == 1.0);
         assert_eq!(l.push(0.0), 0.0);
@@ -146,6 +149,12 @@ mod tests {
         let apart = 40.0 + near;
         let need = 40.0 * (l.scale(100.0, 40.0) + l.scale(140.0, 40.0)) / 2.0;
         assert!((apart - need).abs() < 2.0, "{apart} {need}");
+        // With gaps between the icons only the icons grow: neighbours move
+        // apart by their growth, and the gap between them stays.
+        let gapped = Lens { gap: 0.2, ..l };
+        let icon = 32.0;
+        let need = icon * (gapped.scale(100.0, 40.0) + gapped.scale(140.0, 40.0)) / 2.0 - icon;
+        assert!((gapped.push(40.0) - need).abs() < 2.0, "{} {need}", gapped.push(40.0));
         // The Windows zoom pushes nothing.
         assert_eq!(Lens { mac: false, ..l }.push(80.0), 0.0);
     }

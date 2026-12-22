@@ -261,6 +261,22 @@ impl Painter<'_> {
         unsafe { self.ctx.FillRoundedRectangle(&rr, &self.brush) }
     }
 
+    /// A rounded rectangle running from `from` at its top left to `to` at
+    /// its bottom right (a theme with `tint2`).
+    pub fn round_rect_two(&mut self, r: RectF, radius: f32, from: Rgba, to: Rgba) {
+        self.note(Shape { rect: r, radius, meant: false });
+        let stop = |position: f32, c: Rgba| D2D1_GRADIENT_STOP { position, color: d2d_color(c) };
+        let rt: &ID2D1RenderTarget = &self.ctx;
+        let rr = D2D1_ROUNDED_RECT { rect: d2d_rect(r), radiusX: radius, radiusY: radius };
+        unsafe {
+            let Ok(stops) = rt.CreateGradientStopCollection(&[stop(0.0, from), stop(1.0, to)], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) else { return };
+            let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { x: r.x, y: r.y }, endPoint: Vector2 { x: r.x + r.w, y: r.y + r.h } };
+            if let Ok(brush) = self.ctx.CreateLinearGradientBrush(&props, None, &stops) {
+                self.ctx.FillRoundedRectangle(&rr, &brush);
+            }
+        }
+    }
+
     /// The outline of a rounded rectangle, `width` thick, just inside `r`.
     pub fn round_rect_stroke(&mut self, r: RectF, radius: f32, width: f32, c: Rgba) {
         self.set(c);

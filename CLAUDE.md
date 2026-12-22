@@ -260,10 +260,16 @@ copies ask the newest release for `update-arm64.json`.
   has landed, or `MAX_MS`. While it hops the window has the Mac zoom's room
   above the glass and nothing is clipped (`BarScene::bouncing`); frames go
   through `Bar::set_lift`, not a whole redraw.
-- **A gradient island** (`tint2` in a theme): a plain (`solid`) island runs
-  from `tint` at its top left to `tint2` at its bottom right
-  (`render/island.rs gradient`); the music's colour and the opacity apply to
-  both ends.
+- **Only icons grow under the Mac's zoom, not the gaps** (`Lens::gap`, from
+  `gap_share`): the push is scaled by the icon's part of a button, so the gaps
+  set by `icon_gap` stay as they are (they once grew with the icons).
+- **A gradient island** (`tint2` in a theme): the island runs from `tint` at
+  its top left to `tint2` at its bottom right (`render/island.rs gradient`),
+  plain or as glass; the music's colour and the opacity apply to both ends.
+  Settings draws the theme's card and its preview the same way
+  (`Painter::round_rect_two`).
+- **No wait to open** (`[island] hover_delay_ms = 0`): the closed island's own
+  mouse messages open it at once, not only the next look (`POLL_MS`).
 - **The JalurAtas Control Center's volume** (`CONTROL_CENTER` in
   `popups/sources.rs`): its slider sets the volume with a GUID of its own as
   the event context, and the island shows no volume popup for that, as a

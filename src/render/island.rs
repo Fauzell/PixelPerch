@@ -310,14 +310,20 @@ impl IslandVisual {
             // No blur behind (transparency effects off, or Windows 10): show
             // the desktop through a denser tint instead.
             Backdrop::Glass if !super::blur_behind() => {
-                let tint: CompositionBrush = c.CreateColorBrushWithColor(color(super::glass_tint(t.tint, t.chosen)))?.cast()?;
+                let tint: CompositionBrush = match t.tint2 {
+                    Some(end) => gradient(c, super::glass_tint(t.tint, t.chosen), super::glass_tint(end, t.chosen))?,
+                    None => c.CreateColorBrushWithColor(color(super::glass_tint(t.tint, t.chosen)))?.cast()?,
+                };
                 self.backdrop.SetBrush(None::<&CompositionBrush>)?;
                 self.tint.SetBrush(&tint)?;
                 self.shoulders.set_brushes(&tint, None)?;
             }
             Backdrop::Glass => {
                 let back: CompositionBrush = c.CreateHostBackdropBrush()?.cast()?;
-                let tint: CompositionBrush = c.CreateColorBrushWithColor(color(t.tint))?.cast()?;
+                let tint: CompositionBrush = match t.tint2 {
+                    Some(end) => gradient(c, t.tint, end)?,
+                    None => c.CreateColorBrushWithColor(color(t.tint))?.cast()?,
+                };
                 self.backdrop.SetBrush(&back)?;
                 self.tint.SetBrush(&tint)?;
                 self.shoulders.set_brushes(&back, Some(&tint))?;

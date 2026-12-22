@@ -857,14 +857,19 @@ impl View {
         widgets::card(p, r);
         let theme = self.cfg.active_theme();
         let isl = &self.cfg.island;
-        let fill = Rgba(theme.tint.0, theme.tint.1, theme.tint.2, theme.tint.3.max(0xC0));
+        let dense = |c: Rgba| Rgba(c.0, c.1, c.2, c.3.max(0xC0));
+        let fill = dense(theme.tint);
+        let shape = |p: &mut Painter, r: RectF, radius: f32| match theme.tint2 {
+            Some(end) => p.round_rect_two(r, radius, fill, dense(end)),
+            None => p.round_rect(r, radius, fill),
+        };
         let cw = isl.collapsed_w.min(r.w / 2.0 - 40.0);
         let closed = RectF { x: r.x + r.w * 0.25 - cw / 2.0, y: r.y + r.h / 2.0 - isl.collapsed_h / 2.0, w: cw, h: isl.collapsed_h };
-        p.round_rect(closed, isl.radius_collapsed.min(closed.h / 2.0), fill);
+        shape(p, closed, isl.radius_collapsed.min(closed.h / 2.0));
         p.circle(closed.x + closed.w - 18.0, closed.y + closed.h / 2.0, 3.5, theme.accent);
         let k = (r.h - 24.0) / isl.expanded_h;
         let open = RectF { w: isl.expanded_w * k, h: isl.expanded_h * k, x: r.x + r.w * 0.72 - isl.expanded_w * k / 2.0, y: r.y + 12.0 };
-        p.round_rect(open, isl.radius_expanded * k, fill);
+        shape(p, open, isl.radius_expanded * k);
         let st = TextStyle { size: 11.0, align: Align::Center, ..TextStyle::default() };
         p.text(&format!("{} · {} · {}", tr("Music"), tr("Tasks"), tr("Clipboard")), RectF { y: open.y + 8.0, h: 16.0, ..open }, &TextStyle { color: theme.text, ..st });
         p.progress(RectF { x: open.x + 16.0, y: open.y + open.h - 22.0, w: open.w - 32.0, h: 4.0 }, 0.4, theme.accent);
@@ -998,8 +1003,11 @@ impl View {
             } else if look != Look::Idle {
                 p.round_rect_stroke(ring, R_CARD + 2.0, 1.5, lit(0x40, look));
             }
-            let fill = Rgba(t.tint.0, t.tint.1, t.tint.2, t.tint.3.max(0xD0));
-            p.round_rect(card, R_CARD - 1.0, fill);
+            let dense = |c: Rgba| Rgba(c.0, c.1, c.2, c.3.max(0xD0));
+            match t.tint2 {
+                Some(end) => p.round_rect_two(card, R_CARD - 1.0, dense(t.tint), dense(end)),
+                None => p.round_rect(card, R_CARD - 1.0, dense(t.tint)),
+            }
             p.sheen(card, R_CARD - 1.0, WHITE, 0x14);
             p.round_rect_stroke(card, R_CARD - 1.0, 1.0, faint(0x18));
             p.round_rect(RectF { x: card.x + 14.0, y: card.y + 14.0, w: 44.0, h: 10.0 }, 5.0, Rgba(t.text.0, t.text.1, t.text.2, 0xE0));
@@ -1445,6 +1453,14 @@ mod tests {
             drawn(&format!("settings-taskbar-{name}"), &view("Taskbar", Pointer::default()));
         }
         set(Lang::En);
+    }
+
+    #[test]
+    #[ignore = "pictures to look at"]
+    fn picture_settings_gradient_themes() {
+        let mut v = view("Appearance", Pointer::default());
+        v.cfg = config::parse("theme = \"senja\"\n[themes.senja]\nbackdrop = \"solid\"\ntint = \"#26204A\"\ntint2 = \"#0E1A2E\"\naccent = \"#0A84FF\"\n[themes.aurora]\nbackdrop = \"solid\"\ntint = \"#0E3B43\"\ntint2 = \"#1E1848\"\n[themes.bara]\nbackdrop = \"solid\"\ntint = \"#4A1D1A\"\ntint2 = \"#1F0F24\"\n").unwrap();
+        drawn("settings-gradient-themes", &v);
     }
 
     #[test]

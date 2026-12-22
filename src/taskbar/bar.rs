@@ -456,6 +456,11 @@ fn flat(full: bool, gap: f32, corner: f32) -> (f32, f32) {
 
 /// A button's length (DIP) for icons `icons` times the usual: the icon and
 /// `gap` around it, as a Mac dock spaces them, or the usual width.
+/// The part of a button `button` long that is gap beside its icon.
+fn gap_share(icons: f32, button: f32) -> f32 {
+    if button <= 0.0 { 0.0 } else { (1.0 - ICON * icons / button).clamp(0.0, 0.9) }
+}
+
 fn button_len(icons: f32, gap: Option<f32>) -> f32 {
     match gap {
         Some(g) => ICON * icons + g.clamp(0.0, 32.0),
@@ -774,6 +779,7 @@ impl Bar {
     pub fn draw(&mut self, dev: &RenderDevice, text: &TextCache, theme: &Theme, scene: BarScene) {
         let hover = scene.hover;
         self.lens.mac = scene.mac_zoom;
+        self.lens.gap = gap_share(self.icons, self.button);
         self.scene = Some(scene);
         self.lay_out();
         self.repaint(dev, text, theme);
@@ -1858,6 +1864,46 @@ mod tests {
         });
     }
 
+    /// The owner's dock as the Windhawk Mac dock sets it: six apps, "^" and
+    /// the Recycle Bin, icons 160 %, 8 DIP apart, the Mac's zoom on.
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_mac_zoom_as_set() {
+        use crate::ui::painter::shot;
+        let (icons, button) = (1.6, button_len(1.6, Some(8.0)));
+        let contents = Contents { no_start: true, tasks: 6, chevron: true, trash: true, ..Contents::default() };
+        let thick = THICK + rest_swell();
+        let len = layout_dock(thick, 1200.0, false, contents, button).len.ceil();
+        let margin = Lens::most_push().ceil();
+        let h = thick + mac_rise(icons);
+        for (name, at) in [("dock-as-set-2", 2.5), ("dock-as-set-4", 4.5)] {
+            let lens = Lens { at: margin + button * at, strength: 1.0, on: true, mac: true, gap: gap_share(icons, button) };
+            let parts = layout_dock(thick, 1200.0, false, contents, button).moved(margin, h - thick);
+            let w = len + 2.0 * margin;
+            shot::clear(name, w as u32, h as u32, |p| {
+                let colours = [0xEAB308FFu32, 0x3B82F6FF, 0x0EA5A5FF, 0xF97355FF, 0xA855F7FF, 0x22C55EFF];
+                let cell = |p: &mut Painter, c: u32| {
+                    let c = Rgba((c >> 24) as u8, (c >> 16) as u8, (c >> 8) as u8, 0xFF);
+                    TaskCell { icon: Some(shot::app_icon(p, 64, '\u{E8B7}', c)), large: Some(shot::app_icon(p, 128, '\u{E8B7}', c)), badge: None, running: true, active: false, flashing: false, lift: 0.0 }
+                };
+                let tasks: Vec<TaskCell> = colours.iter().map(|c| cell(p, *c)).collect();
+                let trash = Some(cell(p, 0x64748BFF));
+                let theme = Theme::default();
+                let scene = BarScene {
+                    clock: None, accent: theme.accent, hover: None, search: false, mic: None, lang: None,
+                    start_logo: StartLogo::Accent, dots: true, mac_zoom: true, trash, bouncing: false, start: false,
+                    battery: None, net: None, net_rates: None, sound: None, quick: false, tasks, tray: Vec::new(),
+                    chevron: Some(false), desktop: false, desktop_line: false,
+                };
+                let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons, radius: 22.0, dots: true };
+                let (a, b) = (lens.push(margin - lens.at), lens.push(margin + len - lens.at));
+                let body = RectF { x: margin + a, y: h - thick, w: len + b - a, h: thick };
+                p.round_rect(body, 22.0, Rgba(0x2A, 0x2A, 0x2E, 0xE0));
+                paint(p, &parts, body, &scene, &look);
+            });
+        }
+    }
+
     #[test]
     #[ignore = "a picture for the README"]
     fn picture_dock() {
@@ -1871,7 +1917,7 @@ mod tests {
         const FRAMES: u32 = 44;
         for i in 0..FRAMES {
             let strength = (i.min(FRAMES - 1 - i) as f32 / 4.0).min(1.0);
-            picture(&format!("film-dock-{i:03}"), THICK + 10.0, |w| Lens { at: w * (0.08 + 0.6 * i as f32 / (FRAMES - 1) as f32), strength, on: true, mac: false });
+            picture(&format!("film-dock-{i:03}"), THICK + 10.0, |w| Lens { at: w * (0.08 + 0.6 * i as f32 / (FRAMES - 1) as f32), strength, on: true, mac: false, gap: 0.0 });
         }
     }
 
@@ -1879,8 +1925,8 @@ mod tests {
     #[ignore = "a picture of the Mac's zoom"]
     fn picture_mac_zoom() {
         let rise = mac_rise(1.0);
-        picture_as("dock-mac-zoom", THICK + rest_swell() + rise, |w| Lens { at: w * 0.25, strength: 1.0, on: true, mac: true }, true);
-        picture_as("dock-mac-zoom-mid", THICK + rest_swell() + rise, |w| Lens { at: w * 0.3, strength: 0.5, on: true, mac: true }, true);
+        picture_as("dock-mac-zoom", THICK + rest_swell() + rise, |w| Lens { at: w * 0.25, strength: 1.0, on: true, mac: true, gap: 0.0 }, true);
+        picture_as("dock-mac-zoom-mid", THICK + rest_swell() + rise, |w| Lens { at: w * 0.3, strength: 0.5, on: true, mac: true, gap: 0.0 }, true);
     }
 }
 
