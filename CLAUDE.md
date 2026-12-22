@@ -275,6 +275,11 @@ copies ask the newest release for `update-arm64.json`.
   island, so the zone runs up to it and `clear` wider on each side. Near the
   island (`NEAR_DIP`) the cursor is looked at every `NEAR_POLL_MS`, far from
   it every `POLL_MS` (`App::pace_polling`): one GetCursorPos either way.
+- **The Music tab lists its players once** (`places_for` in
+  `music/panel.rs`): walking the Start menu and asking the shell for icons
+  made every opening stutter, so the list is read again only when the
+  players, pins or switch change, or after `PLACES_FOR` (5 min). The
+  content fades in after `FADE_IN_DELAY_MS` 40 over `FADE_IN_MS` 120.
 - **Tasks and notes in one tab** (`todo/both.rs`): without a Notes tab in
   `panels`, the Todo tab is `Both`, a two-part switch over the tasks or the
   notes; with one, notes stay in their own tab (`arrange_panels`,
