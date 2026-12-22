@@ -45,6 +45,11 @@ frame. Content is drawn with Direct2D and DirectWrite through `Painter`
 (`src/ui/painter.rs`), in DIPs, only when something changed. While drawing,
 panels push `HitRegion`s; clicks are matched against those.
 
+**The Music tab** is laid out as a phone's Dynamic Island (`boxes` in
+`music/panel.rs`): art and titles with moving bars, the seek bar between both
+times, plain buttons centred under it and the speaker (click mutes, wheel
+turns it) at the right.
+
 **Panels.** Each tab implements `Panel` (`src/panels/mod.rs`): `draw`,
 `on_open`, `on_close`, `on_action`, `on_event`, and more with defaults
 (`on_press` and `on_press_move` for selecting text, `on_hover` for what the
@@ -220,6 +225,8 @@ copies ask the newest release for `update-arm64.json`.
 - **A black-and-white dock** (`[taskbar] mono`, `start_logo = "white"`):
   icon pixels are greyed before upload (`icons::upload`), so a change of the
   switch clears the icon caches (`sync_slot` in `mod.rs`).
+- **Tray icons off the dock** (`[taskbar] tray_icons = false`): every icon
+  waits under "^" (`refresh_tray` in `traybar.rs`).
 - **Pins** are imported from Windows once, then kept in the config.
 - **Grouping** (`matches_pin`): when a pin and a window both name an app id, the
   id alone decides, as on Windows; else the program does. A browser's profiles

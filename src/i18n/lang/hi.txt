@@ -775,3 +775,5 @@ Hanging shape only	केवल लटकते आकार के लिए
 White	सफ़ेद
 Black and white icons	श्वेत-श्याम आइकन
 Apps and tray icons in shades of grey	ऐप और ट्रे आइकन धूसर रंगों में
+Tray icons on the dock	डॉक पर ट्रे आइकन
+Off: they all wait under the ^ button	बंद: सभी ^ बटन के नीचे रहते हैं

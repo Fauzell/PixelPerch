@@ -775,3 +775,5 @@ Hanging shape only	Nur hängende Form
 White	Weiß
 Black and white icons	Schwarz-weiße Symbole
 Apps and tray icons in shades of grey	App- und Infobereichssymbole in Grautönen
+Tray icons on the dock	Infobereichssymbole im Dock
+Off: they all wait under the ^ button	Aus: Alle warten hinter der Schaltfläche ^

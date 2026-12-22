@@ -775,3 +775,5 @@ Hanging shape only	Только для свисающей формы
 White	Белый
 Black and white icons	Чёрно-белые значки
 Apps and tray icons in shades of grey	Значки приложений и трея в оттенках серого
+Tray icons on the dock	Значки трея на доке
+Off: they all wait under the ^ button	Выкл.: все ждут под кнопкой ^

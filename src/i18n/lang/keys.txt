@@ -384,6 +384,7 @@ Of the words in the island, the dock and Settings
 Off
 Off: nothing is counted. It never leaves your PC.
 Off: the Windows key still opens Start
+Off: they all wait under the ^ button
 Office couldn't be started
 Office couldn't convert that file
 Office took too long
@@ -629,6 +630,7 @@ Top
 Touchpad
 Town or city
 Tray icons
+Tray icons on the dock
 Troubleshoot
 Try again
 Try another word, or another tab

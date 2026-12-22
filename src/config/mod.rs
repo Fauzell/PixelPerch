@@ -696,6 +696,8 @@ pub struct TaskbarCfg {
     pub apps: BarApps,
     /// Which screens show the tray icons and "^" button (#112).
     pub tray: BarMonitors,
+    /// Tray icons on the dock beside "^"; off, all of them wait under it.
+    pub tray_icons: bool,
     /// Unread notifications counted on the app icons.
     pub badges: bool,
     /// Icons grow under the pointer.
@@ -770,6 +772,7 @@ impl Default for TaskbarCfg {
             hide: BarHide::Maximized,
             apps: BarApps::All,
             tray: BarMonitors::Primary,
+            tray_icons: true,
             badges: true,
             zoom: true,
             speed: BarSpeed::Normal,
@@ -1194,6 +1197,8 @@ mod tests {
     fn a_black_and_white_dock_is_chosen_not_given() {
         let t = TaskbarCfg::default();
         assert!(!t.mono);
+        assert!(t.tray_icons);
+        assert!(!parse("[taskbar]\ntray_icons = false\n").unwrap().taskbar.tray_icons);
         let c = parse("[taskbar]\nmono = true\nstart_logo = \"white\"\n").unwrap();
         assert!(c.taskbar.mono);
         assert_eq!(c.taskbar.start_logo, StartLogo::White);

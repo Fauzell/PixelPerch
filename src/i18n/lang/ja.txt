@@ -775,3 +775,5 @@ Hanging shape only	吊り下げのみ
 White	白
 Black and white icons	白黒のアイコン
 Apps and tray icons in shades of grey	アプリとトレイのアイコンをグレーで表示
+Tray icons on the dock	ドックにトレイアイコン
+Off: they all wait under the ^ button	オフ: すべて ^ ボタンの中に入ります

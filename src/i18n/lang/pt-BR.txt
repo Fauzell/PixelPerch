@@ -775,3 +775,5 @@ Hanging shape only	Só na forma pendurada
 White	Branco
 Black and white icons	Ícones em preto e branco
 Apps and tray icons in shades of grey	Ícones dos apps e da bandeja em tons de cinza
+Tray icons on the dock	Ícones da bandeja no dock
+Off: they all wait under the ^ button	Desligado: todos ficam sob o botão ^

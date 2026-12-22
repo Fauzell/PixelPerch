@@ -775,3 +775,5 @@ Hanging shape only	Chỉ dạng treo
 White	Trắng
 Black and white icons	Biểu tượng đen trắng
 Apps and tray icons in shades of grey	Biểu tượng ứng dụng và khay hệ thống màu xám
+Tray icons on the dock	Biểu tượng khay trên dock
+Off: they all wait under the ^ button	Tắt: tất cả nằm trong nút ^

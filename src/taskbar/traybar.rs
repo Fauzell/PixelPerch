@@ -112,7 +112,9 @@ impl Host {
             view.ids = ids;
         }
         let s = &view.settings;
-        let (shown, more) = split_icons(&all, |i| settings::is_promoted(s, guid_of(i.id), i.uid, &i.exe));
+        // With tray icons off, every one waits under "^".
+        let on_dock = self.cfg.tray_icons;
+        let (shown, more) = split_icons(&all, |i| on_dock && settings::is_promoted(s, guid_of(i.id), i.uid, &i.exe));
         let shown = in_order(shown, &self.cfg.tray_order);
         let more = in_order(more, &self.cfg.tray_order);
         view.mic_use = shown.iter().find(|i| is_mic_sign(i.id)).map(|i| i.tip.clone());

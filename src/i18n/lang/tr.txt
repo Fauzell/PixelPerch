@@ -775,3 +775,5 @@ Hanging shape only	Yalnızca asılı biçimde
 White	Beyaz
 Black and white icons	Siyah beyaz simgeler
 Apps and tray icons in shades of grey	Uygulama ve tepsi simgeleri gri tonlarında
+Tray icons on the dock	Dock üzerinde tepsi simgeleri
+Off: they all wait under the ^ button	Kapalı: hepsi ^ düğmesinin altında bekler

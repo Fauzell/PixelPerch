@@ -775,3 +775,5 @@ Hanging shape only	Solo con forma colgante
 White	Blanco
 Black and white icons	Iconos en blanco y negro
 Apps and tray icons in shades of grey	Iconos de apps y de la bandeja en tonos de gris
+Tray icons on the dock	Iconos de la bandeja en el dock
+Off: they all wait under the ^ button	Desactivado: todos esperan bajo el botón ^

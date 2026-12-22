@@ -775,3 +775,5 @@ Hanging shape only	仅限悬挂形状
 White	白色
 Black and white icons	黑白图标
 Apps and tray icons in shades of grey	应用和托盘图标以灰度显示
+Tray icons on the dock	程序坞上的托盘图标
+Off: they all wait under the ^ button	关闭：全部收在 ^ 按钮中

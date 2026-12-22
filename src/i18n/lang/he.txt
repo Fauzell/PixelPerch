@@ -776,3 +776,5 @@ Hanging shape only	בצורה תלויה בלבד
 White	לבן
 Black and white icons	סמלים בשחור-לבן
 Apps and tray icons in shades of grey	סמלי היישומים והמגש בגווני אפור
+Tray icons on the dock	סמלי המגש על המעגן
+Off: they all wait under the ^ button	כבוי: כולם ממתינים מתחת לכפתור ^
