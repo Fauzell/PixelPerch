@@ -786,3 +786,5 @@ Mac-style window previews	Mac जैसी विंडो झलक
 A large picture, with the app's icon and name below it	एक बड़ी तस्वीर, नीचे ऐप का आइकन और नाम
 Zoom as on a Mac	Mac जैसा ज़ूम
 Icons grow out of the dock and push their neighbours aside	आइकन डॉक से बाहर बड़े होते हैं और पड़ोसियों को किनारे करते हैं
+Names over the apps	ऐप्स के ऊपर नाम
+The app's name while the pointer rests on its icon	पॉइंटर आइकन पर रुकने पर ऐप का नाम

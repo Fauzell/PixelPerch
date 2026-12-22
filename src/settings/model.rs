@@ -462,6 +462,7 @@ pub fn pages() -> Vec<Page> {
                     },
                 ),
                 row(k!("Recycle Bin on the dock"), k!("At the far end, as the Trash on a Mac"), toggle("taskbar", "trash", |c| c.taskbar.trash)),
+                row(k!("Names over the apps"), k!("The app's name while the pointer rests on its icon"), toggle("taskbar", "tips", |c| c.taskbar.tips)),
                 row(k!("Zoom as on a Mac"), k!("Icons grow out of the dock and push their neighbours aside"), toggle("taskbar", "mac_zoom", |c| c.taskbar.mac_zoom)),
                 row(k!("Mac-style window previews"), k!("A large picture, with the app's icon and name below it"), toggle("taskbar", "mac_previews", |c| c.taskbar.mac_previews)),
                 row(k!("Dots under running apps"), k!("As on a Mac: no square behind the app in front"), toggle("taskbar", "dots", |c| c.taskbar.dots)),
@@ -518,7 +519,7 @@ pub fn pages() -> Vec<Page> {
                     },
                 ),
                 row(k!("Size"), k!("How thick the dock is"), slider("taskbar", "height", 32.0, 72.0, 2.0, "", |c| c.taskbar.height_dip())),
-                row(k!("Icon size"), k!("How large the app icons are"), slider("taskbar", "icons", 100.0, 150.0, 10.0, "%", |c| c.taskbar.icons.clamp(100.0, 150.0))),
+                row(k!("Icon size"), k!("How large the app icons are"), slider("taskbar", "icons", 100.0, 200.0, 10.0, "%", |c| c.taskbar.icons.clamp(100.0, 200.0))),
                 row(k!("Gap from edge"), k!("Space between an island dock and the screen edge"), slider("taskbar", "gap", 0.0, 24.0, 1.0, "", |c| c.taskbar.gap.clamp(0.0, 24.0))),
             ],
         },
@@ -754,7 +755,7 @@ mod tests {
             .collect();
         assert_eq!(
             keys,
-            ["enabled", "shape", "width", "edge", "vertical_align", "autohide", "hide", "under", "monitors", "apps", "tray", "tray_icons", "badges", "start_logo", "trash", "mac_zoom", "mac_previews", "dots", "mono", "start", "search", "mic", "network", "net_speed", "sound", "language", "ime", "battery", "quick", "clock", "wheel_volume", "desktop", "desktop_line", "zoom", "speed", "height", "icons", "gap"]
+            ["enabled", "shape", "width", "edge", "vertical_align", "autohide", "hide", "under", "monitors", "apps", "tray", "tray_icons", "badges", "start_logo", "trash", "tips", "mac_zoom", "mac_previews", "dots", "mono", "start", "search", "mic", "network", "net_speed", "sound", "language", "ime", "battery", "quick", "clock", "wheel_volume", "desktop", "desktop_line", "zoom", "speed", "height", "icons", "gap"]
         );
     }
 

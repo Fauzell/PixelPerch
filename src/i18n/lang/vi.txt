@@ -786,3 +786,5 @@ Mac-style window previews	Xem trước cửa sổ kiểu Mac
 A large picture, with the app's icon and name below it	Một ảnh lớn, bên dưới là biểu tượng và tên ứng dụng
 Zoom as on a Mac	Phóng to như trên Mac
 Icons grow out of the dock and push their neighbours aside	Biểu tượng lớn vượt khỏi dock và đẩy các biểu tượng bên cạnh ra
+Names over the apps	Tên trên ứng dụng
+The app's name while the pointer rests on its icon	Tên ứng dụng khi con trỏ dừng trên biểu tượng

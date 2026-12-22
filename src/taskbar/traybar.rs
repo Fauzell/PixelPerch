@@ -405,6 +405,11 @@ impl Host {
         {
             return;
         }
+        // `[taskbar] tips = false`: no names over the dock (a tray icon
+        // still hears of the hover).
+        if !self.cfg.tips && !matches!(part, BarHit::Tray(_)) {
+            return;
+        }
         let text = match part {
             BarHit::Tray(k) => match self.tray_view.shown.get(k).cloned() {
                 Some(ic) => {

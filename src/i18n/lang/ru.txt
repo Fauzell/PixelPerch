@@ -786,3 +786,5 @@ Mac-style window previews	Превью окон как на Mac
 A large picture, with the app's icon and name below it	Большая картинка, под ней значок и имя приложения
 Zoom as on a Mac	Увеличение как на Mac
 Icons grow out of the dock and push their neighbours aside	Значки вырастают из дока и раздвигают соседей
+Names over the apps	Имена над приложениями
+The app's name while the pointer rests on its icon	Имя приложения, пока указатель стоит на значке

@@ -166,6 +166,8 @@ fn same_bars(a: &TaskbarCfg, b: &TaskbarCfg) -> bool {
         && a.height_dip() == b.height_dip()
         && a.gap_dip() == b.gap_dip()
         && a.icon_scale() == b.icon_scale()
+        && a.icon_gap == b.icon_gap
+        && a.radius == b.radius
 }
 
 /// Work queued while the host was busy.

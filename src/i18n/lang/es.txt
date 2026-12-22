@@ -786,3 +786,5 @@ Mac-style window previews	Vistas previas al estilo Mac
 A large picture, with the app's icon and name below it	Una imagen grande, con el icono y el nombre de la app debajo
 Zoom as on a Mac	Zoom como en un Mac
 Icons grow out of the dock and push their neighbours aside	Los iconos crecen fuera del dock y apartan a sus vecinos
+Names over the apps	Nombres sobre las apps
+The app's name while the pointer rests on its icon	El nombre de la app mientras el puntero descansa sobre su icono

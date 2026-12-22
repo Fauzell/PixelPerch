@@ -786,3 +786,5 @@ Mac-style window previews	Mac 風のウインドウプレビュー
 A large picture, with the app's icon and name below it	大きな画像の下にアプリのアイコンと名前を表示します
 Zoom as on a Mac	Mac のような拡大
 Icons grow out of the dock and push their neighbours aside	アイコンがドックからはみ出して大きくなり、隣を押しのけます
+Names over the apps	アプリの上に名前
+The app's name while the pointer rests on its icon	ポインターがアイコンの上で止まっている間、アプリ名を表示します

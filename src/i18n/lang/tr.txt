@@ -786,3 +786,5 @@ Mac-style window previews	Mac tarzı pencere önizlemeleri
 A large picture, with the app's icon and name below it	Büyük bir resim, altında uygulamanın simgesi ve adı
 Zoom as on a Mac	Mac gibi büyütme
 Icons grow out of the dock and push their neighbours aside	Simgeler dock'tan taşarak büyür ve komşularını kenara iter
+Names over the apps	Uygulamaların üstünde adlar
+The app's name while the pointer rests on its icon	İşaretçi simgede dururken uygulamanın adı

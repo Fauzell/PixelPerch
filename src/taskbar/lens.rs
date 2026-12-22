@@ -9,8 +9,9 @@ pub const FRAME_MS: u32 = 15;
 const STEP: f32 = 0.125;
 /// The Mac's zoom (`[taskbar] mac_zoom`): much larger and reaching further;
 /// the icons rise out of the dock and push their neighbours aside.
-pub const MAC_GROWTH: f32 = 1.0;
-const MAC_REACH: f32 = 3.0;
+pub const MAC_GROWTH: f32 = 0.7;
+/// How far from the pointer icons still grow (DIP), whatever their size.
+const MAC_SPAN: f32 = 150.0;
 /// How much thicker the dock gets with the effect fully in (DIP), so the
 /// largest icon keeps its room.
 const SWELL: f32 = 10.0;
@@ -29,8 +30,8 @@ pub struct Lens {
 impl Lens {
     /// How large the icon centred at `centre` is, buttons being `cell` long.
     pub fn scale(&self, centre: f32, cell: f32) -> f32 {
-        let (growth, reach) = if self.mac { (MAC_GROWTH, MAC_REACH) } else { (GROWTH, REACH) };
-        let d = ((centre - self.at) / cell).abs() / reach;
+        let (growth, span) = if self.mac { (MAC_GROWTH, MAC_SPAN) } else { (GROWTH, REACH * cell) };
+        let d = (centre - self.at).abs() / span;
         if d >= 1.0 || self.strength <= 0.0 {
             return 1.0;
         }
@@ -39,23 +40,23 @@ impl Lens {
     }
 
     /// How far the Mac's zoom pushes what is `off` DIP from the pointer
-    /// along the dock (buttons `cell` long): the room the grown icons
-    /// between it and the pointer take beyond their own. The icon under
-    /// the pointer stays where it is. Nothing without `mac`.
-    pub fn push(&self, off: f32, cell: f32) -> f32 {
+    /// along the dock: the room the grown icons between it and the pointer
+    /// take beyond their own. The icon under the pointer stays where it is.
+    /// Nothing without `mac`.
+    pub fn push(&self, off: f32) -> f32 {
         if !self.mac || self.strength <= 0.0 {
             return 0.0;
         }
         // The growth, summed from the pointer: cos² integrates to this.
-        let span = MAC_REACH * cell;
+        let span = MAC_SPAN;
         let u = off.abs().min(span);
         let room = u / 2.0 + span / (2.0 * std::f32::consts::PI) * (std::f32::consts::PI * u / span).sin();
         off.signum() * MAC_GROWTH * self.eased() * room
     }
 
     /// The most `push` can be, either way (DIP).
-    pub fn most_push(cell: f32) -> f32 {
-        MAC_GROWTH * MAC_REACH * cell / 2.0
+    pub fn most_push() -> f32 {
+        MAC_GROWTH * MAC_SPAN / 2.0
     }
 
     /// Starts and ends gently.
@@ -136,16 +137,16 @@ mod tests {
     fn the_mac_zoom_grows_more_and_pushes_neighbours_away_from_the_pointer() {
         let l = Lens { at: 100.0, strength: 1.0, on: true, mac: true };
         assert!((l.scale(100.0, 40.0) - (1.0 + MAC_GROWTH)).abs() < 1e-5);
-        assert!(l.scale(200.0, 40.0) > 1.0 && l.scale(221.0, 40.0) == 1.0);
-        assert_eq!(l.push(0.0, 40.0), 0.0);
-        let (near, far) = (l.push(40.0, 40.0), l.push(80.0, 40.0));
-        assert!(near > 0.0 && far > near && (l.push(-40.0, 40.0) + near).abs() < 1e-4);
-        assert!((l.push(1000.0, 40.0) - Lens::most_push(40.0)).abs() < 1e-3);
-        // Two neighbours end up as far apart as their grown sizes need.
+        assert!(l.scale(100.0 + MAC_SPAN - 1.0, 40.0) > 1.0 && l.scale(100.0 + MAC_SPAN + 1.0, 40.0) == 1.0);
+        assert_eq!(l.push(0.0), 0.0);
+        let (near, far) = (l.push(40.0), l.push(80.0));
+        assert!(near > 0.0 && far > near && (l.push(-40.0) + near).abs() < 1e-4);
+        assert!((l.push(1000.0) - Lens::most_push()).abs() < 1e-3);
+        // Two neighbours end up about as far apart as their grown sizes need.
         let apart = 40.0 + near;
         let need = 40.0 * (l.scale(100.0, 40.0) + l.scale(140.0, 40.0)) / 2.0;
         assert!((apart - need).abs() < 2.0, "{apart} {need}");
         // The Windows zoom pushes nothing.
-        assert_eq!(Lens { mac: false, ..l }.push(80.0, 40.0), 0.0);
+        assert_eq!(Lens { mac: false, ..l }.push(80.0), 0.0);
     }
 }

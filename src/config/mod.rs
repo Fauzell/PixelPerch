@@ -743,6 +743,13 @@ pub struct TaskbarCfg {
     /// The zoom as on a Mac: icons grow much larger, out of the dock, and
     /// push their neighbours aside (with `zoom`).
     pub mac_zoom: bool,
+    /// The app's name over its button while the pointer rests on it.
+    pub tips: bool,
+    /// The space between app icons (DIP), as a Mac dock sets it; `None`
+    /// keeps the usual button width.
+    pub icon_gap: Option<f32>,
+    /// The floating dock's corner radius (DIP); `None` for the usual.
+    pub radius: Option<f32>,
     /// The theme (a name in `[themes]`) the dock is drawn in; empty: the
     /// island's.
     pub theme: String,
@@ -758,7 +765,7 @@ pub struct TaskbarCfg {
     pub height: f32,
     /// Gap between the dock and the screen edge in DIPs (0..=24).
     pub gap: f32,
-    /// The app icons' size in percent (100..=150).
+    /// The app icons' size in percent (100..=200).
     pub icons: f32,
     /// Pinned apps: paths or `shell:AppsFolder\<id>`. Absent until imported
     /// once from Windows' own pins.
@@ -807,6 +814,9 @@ impl Default for TaskbarCfg {
             trash: false,
             mac_previews: false,
             mac_zoom: false,
+            tips: true,
+            icon_gap: None,
+            radius: None,
             theme: String::new(),
             start: true,
             width: BarWidth::Fit,
@@ -838,9 +848,9 @@ impl TaskbarCfg {
         self.height.clamp(32.0, 72.0)
     }
 
-    /// How much larger than usual the app icons are drawn (1..=1.5).
+    /// How much larger than usual the app icons are drawn (1..=2).
     pub fn icon_scale(&self) -> f32 {
-        self.icons.clamp(100.0, 150.0) / 100.0
+        self.icons.clamp(100.0, 200.0) / 100.0
     }
 
     /// The space between the dock and its edge: none for a notch.
@@ -1226,6 +1236,7 @@ mod tests {
         assert!(!t.trash);
         assert!(!t.mac_previews);
         assert!(!t.mac_zoom);
+        assert!(t.tips && t.icon_gap.is_none() && t.radius.is_none());
         let c = parse("theme = \"black\"\n[taskbar]\ntheme = \"glass\"\n").unwrap();
         assert_eq!(c.dock_theme(), &c.themes["glass"]);
         assert_eq!(c.active_theme(), &c.themes["black"]);

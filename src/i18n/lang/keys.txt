@@ -320,6 +320,7 @@ Muted
 Muted apps
 NET
 NPU
+Names over the apps
 Narrator
 Nature
 Nearby sharing
@@ -585,6 +586,7 @@ That picture couldn't be written
 That time is over
 The AI tab is full: hide one to add another.
 The Windows logo in your accent colour, or in Windows' blue
+The app's name while the pointer rests on its icon
 The backup couldn't be restored. Nothing was changed.
 The backup couldn't be saved.
 The clipboard has no link or program path.

@@ -238,13 +238,17 @@ copies ask the newest release for `update-arm64.json`.
   (`peek::mac_cards`, `Host::app_look`). DWM draws the picture above our
   content, so nothing of ours can overlap it: the icon sits below, and the
   picture's corners stay square.
-- **The Mac's zoom** (`[taskbar] mac_zoom`, with `zoom`): up to twice the size,
-  three buttons' reach (`lens.rs`); icons rise from their rest edge (`risen`)
+- **The Mac's zoom** (`[taskbar] mac_zoom`, with `zoom`): up to 170 %,
+  150 DIP reach (`lens.rs`); icons rise from their rest edge (`risen`)
   and push their neighbours aside (`Lens::push`, `Look::shift`), the glass
   growing at each end (`Bar::pushed`). While it is in, the content is not
   clipped to the glass (`IslandVisual::unclip_content`), and the window has
   room above and along for it (`mac_rise`, `Lens::most_push`). `set_window`
   keeps `lens.at` on the pointer when the window's corner moves.
+- **A dock set as the Windhawk "Mac Island & Dock" sets its own**: icons 160 %
+  (32 DIP), `icon_gap` 8 (a button is the icon plus the gap, `button_len`),
+  `radius` 22, `gap` 2, a 50 % tint, and the Mac's zoom at 170 % reaching
+  150 DIP (`MAC_GROWTH`, `MAC_SPAN`). `tips = false` shows no names over it.
 - **No hover square on a Mac-like dock** (`dots`): `show_hover` lights
   nothing. It once glided to a 0x0 square at the corner, leaving a grey trail.
 - **The island's strip and the work area**: `app.rs keep_room` tells the dock

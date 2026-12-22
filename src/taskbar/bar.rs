@@ -330,6 +330,10 @@ pub struct Bar {
     thick: f32,
     /// How large the app icons are, as far as the thickness allows.
     icons: f32,
+    /// A button's length (DIP): the icon and `[taskbar] icon_gap`, or the usual.
+    button: f32,
+    /// The floating dock's corners (DIP).
+    corner: f32,
     gap: f32,
     /// The edge a notch dock hangs from; `None` for an island.
     hang: Option<Edge>,
@@ -441,8 +445,17 @@ fn settles_in(window: RectI, dock: RectI, place: Place) -> bool {
 /// The gap to the screen's edge and the corners' radius (DIP). Full width,
 /// the dock lies flat on the edge with square corners, like Windows' own
 /// taskbar (#37).
-fn flat(full: bool, gap: f32) -> (f32, f32) {
-    if full { (0.0, 0.0) } else { (gap, DOCK_RADIUS) }
+fn flat(full: bool, gap: f32, corner: f32) -> (f32, f32) {
+    if full { (0.0, 0.0) } else { (gap, corner) }
+}
+
+/// A button's length (DIP) for icons `icons` times the usual: the icon and
+/// `gap` around it, as a Mac dock spaces them, or the usual width.
+fn button_len(icons: f32, gap: Option<f32>) -> f32 {
+    match gap {
+        Some(g) => ICON * icons + g.clamp(0.0, 32.0),
+        None => BUTTON_W * icons,
+    }
 }
 
 /// `dock` in the window's own coordinates, for the window's region: the
@@ -459,7 +472,7 @@ impl Bar {
         let hang = notch.then(|| edge_of(side));
         let full = cfg.width == crate::config::BarWidth::Full;
         let top = cfg.vertical_align == VerticalAlign::Top;
-        let (edge, _) = flat(full, gap);
+        let (edge, _) = flat(full, gap, DOCK_RADIUS);
         let area = geometry::reserve_rect(mon.rect, mon.scale, thick + rest_swell(), edge, side);
         let first = geometry::dock_rect(area, mon.scale, thick, edge, thick, side, top);
         let hwnd = create_window(first)?;
@@ -498,6 +511,8 @@ impl Bar {
             side,
             thick,
             icons: icon_scale(cfg.icon_scale(), thick),
+            button: button_len(icon_scale(cfg.icon_scale(), thick), cfg.icon_gap),
+            corner: cfg.radius.map_or(DOCK_RADIUS, |r| r.clamp(0.0, thick / 2.0 + rest_swell() / 2.0)),
             gap,
             hang,
             full,
@@ -516,7 +531,7 @@ impl Bar {
         self.area = geometry::reserve_rect(self.monitor.rect, s, self.thick + rest_swell(), self.edge_gap(), self.side);
         // One surface big enough for any size the dock can take.
         let more = ((Lens::full(0.0).swell() + mac_rise(self.icons)) * s).ceil();
-        let along = (2.0 * Lens::most_push(BUTTON_W * self.icons) * s).ceil();
+        let along = (2.0 * Lens::most_push() * s).ceil();
         let (mw, mh) = if self.side.is_vertical() { (more, along) } else { (along, more) };
         self.visual.resize_content(dev, self.area.width() as f32 + mw, self.area.height() as f32 + mh)?;
         if self.dock.is_some() {
@@ -535,11 +550,11 @@ impl Bar {
 
     /// Between the dock and the screen's edge (DIP): none while full width.
     fn edge_gap(&self) -> f32 {
-        flat(self.full, self.gap).0
+        flat(self.full, self.gap, self.corner).0
     }
 
     fn radius_dip(&self) -> f32 {
-        flat(self.full, self.gap).1
+        flat(self.full, self.gap, self.corner).1
     }
 
     fn radius_px(&self) -> f32 {
@@ -794,7 +809,7 @@ impl Bar {
             status_order: self.status_order,
         };
         let swell = rest_swell() + bump(&self.lens);
-        let parts = layout_dock(self.thick + swell, span, vertical, contents, BUTTON_W * self.icons);
+        let parts = layout_dock(self.thick + swell, span, vertical, contents, self.button);
         let parts = if self.full { stretch(&parts, span, vertical, self.top) } else { parts };
         let dock = self.dock_for(parts.len, swell);
         let rest = self.dock_for(parts.len, rest_swell());
@@ -823,7 +838,7 @@ impl Bar {
             return self.settle(dock);
         }
         let window = if self.lens.mac {
-            self.dock_for(len + 2.0 * Lens::most_push(BUTTON_W * self.icons) + 2.0, rest_swell() + mac_rise(self.icons))
+            self.dock_for(len + 2.0 * Lens::most_push() + 2.0, rest_swell() + mac_rise(self.icons))
         } else {
             self.dock_for(len, rest_swell() + BUMP)
         };
@@ -845,13 +860,12 @@ impl Bar {
             return dock;
         }
         let s = self.monitor.scale;
-        let cell = BUTTON_W * self.icons;
         let vertical = self.side.is_vertical();
         let (window, start) = if vertical { (self.rect.top, dock.top) } else { (self.rect.left, dock.left) };
         let pointer = window as f32 / s + self.lens.at;
         let start = start as f32 / s + self.shoulder();
-        let a = (self.lens.push(start - pointer, cell) * s).round() as i32;
-        let b = (self.lens.push(start + len - pointer, cell) * s).round() as i32;
+        let a = (self.lens.push(start - pointer) * s).round() as i32;
+        let b = (self.lens.push(start + len - pointer) * s).round() as i32;
         if vertical {
             RectI { top: dock.top + a, bottom: dock.bottom + b, ..dock }
         } else {
@@ -871,7 +885,7 @@ impl Bar {
             w: dock.width() as f32 / s - 2.0 * dx,
             h: dock.height() as f32 / s - 2.0 * dy,
         };
-        let look = Look { theme, side: self.side, lens: self.lens, hair: 1.0 / s, icons: self.icons, radius: self.radius_dip(), dots: scene.dots, cell: BUTTON_W * self.icons };
+        let look = Look { theme, side: self.side, lens: self.lens, hair: 1.0 / s, icons: self.icons, radius: self.radius_dip(), dots: scene.dots };
         let res = draw_on(self.visual.content_surface(), &dev.dwrite, text, theme, s, |p| paint(p, &self.parts, body, scene, &look));
         if let Err(e) = res {
             log::debug(&format!("taskbar draw failed: {e}"));
@@ -1066,8 +1080,6 @@ struct Look<'a> {
     radius: f32,
     /// Dots under running apps, as on a Mac.
     dots: bool,
-    /// A button's length (DIP), for how far the Mac's zoom pushes.
-    cell: f32,
 }
 
 impl Look<'_> {
@@ -1081,7 +1093,7 @@ impl Look<'_> {
     fn shift(&self, r: RectF) -> RectF {
         let vertical = self.side.is_vertical();
         let centre = if vertical { r.y + r.h / 2.0 } else { r.x + r.w / 2.0 };
-        let d = self.lens.push(centre - self.lens.at, self.cell);
+        let d = self.lens.push(centre - self.lens.at);
         if vertical { RectF { y: r.y + d, ..r } } else { RectF { x: r.x + d, ..r } }
     }
 }
@@ -1472,8 +1484,10 @@ mod tests {
 
     #[test]
     fn a_full_width_dock_lies_flat_on_the_edge_with_square_corners() {
-        assert_eq!(flat(true, 8.0), (0.0, 0.0), "like Windows' own taskbar (#37)");
-        assert_eq!(flat(false, 8.0), (8.0, DOCK_RADIUS));
+        assert_eq!(flat(true, 8.0, 22.0), (0.0, 0.0), "like Windows' own taskbar (#37)");
+        assert_eq!(flat(false, 8.0, DOCK_RADIUS), (8.0, DOCK_RADIUS));
+        assert_eq!(button_len(1.6, Some(8.0)), ICON * 1.6 + 8.0);
+        assert_eq!(button_len(1.2, None), BUTTON_W * 1.2);
     }
 
     #[test]
@@ -1768,7 +1782,7 @@ mod tests {
             net_speed: true, battery: true, clock: true, desktop: true, ..Contents::default()
         };
         let len = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
-        let margin = if mac { Lens::most_push(BUTTON_W).ceil() } else { 0.0 };
+        let margin = if mac { Lens::most_push().ceil() } else { 0.0 };
         let mut lens = lens(len);
         lens.at += margin;
         let thick = THICK + if mac { rest_swell() } else { lens.swell() };
@@ -1806,8 +1820,8 @@ mod tests {
                 desktop: true,
                 desktop_line: true,
             };
-            let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS, dots: mac, cell: BUTTON_W };
-            let (a, b) = (lens.push(margin - lens.at, BUTTON_W), lens.push(margin + len - lens.at, BUTTON_W));
+            let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS, dots: mac };
+            let (a, b) = (lens.push(margin - lens.at), lens.push(margin + len - lens.at));
             let body = RectF { x: margin + a, y: h - thick, w: len + b - a, h: thick };
             p.round_rect(body, DOCK_RADIUS, Rgba(0x2A, 0x2A, 0x2E, if mac { 0xE0 } else { 0 }));
             paint(p, &parts, body, &scene, &look);
