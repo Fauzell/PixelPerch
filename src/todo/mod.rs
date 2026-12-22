@@ -1,6 +1,7 @@
 //! The Todo tab: tasks to tick off, some with a day ("pay rent friday"),
 //! kept in `data\todos.json`.
 
+pub mod both;
 pub mod panel;
 
 use serde::{Deserialize, Serialize};

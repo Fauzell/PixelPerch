@@ -270,6 +270,15 @@ copies ask the newest release for `update-arm64.json`.
   (`Painter::round_rect_two`).
 - **No wait to open** (`[island] hover_delay_ms = 0`): the closed island's own
   mouse messages open it at once, not only the next look (`POLL_MS`).
+- **The closed island catches the pointer from the screen's top edge**
+  (`catch_zone`): a flung pointer stops at the edge, above a floating
+  island, so the zone runs up to it and `clear` wider on each side. Near the
+  island (`NEAR_DIP`) the cursor is looked at every `NEAR_POLL_MS`, far from
+  it every `POLL_MS` (`App::pace_polling`): one GetCursorPos either way.
+- **Tasks and notes in one tab** (`todo/both.rs`): without a Notes tab in
+  `panels`, the Todo tab is `Both`, a two-part switch over the tasks or the
+  notes; with one, notes stay in their own tab (`arrange_panels`,
+  `Panel::holds_notes`), so one file never has two panels writing it.
 - **The JalurAtas Control Center's volume** (`CONTROL_CENTER` in
   `popups/sources.rs`): its slider sets the volume with a GUID of its own as
   the event context, and the island shows no volume popup for that, as a

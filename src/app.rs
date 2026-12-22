@@ -134,6 +134,10 @@ const WM_INPUT: u32 = 0x00FF;
 const WM_POWERBROADCAST: u32 = 0x0218;
 /// Cursor poll while the island is visible: hover dwell and monitor follow.
 const POLL_MS: u32 = 100;
+/// The cursor looked at this often while it is within `NEAR_DIP` of the
+/// closed island.
+const NEAR_POLL_MS: u32 = 16;
+const NEAR_DIP: f32 = 120.0;
 /// From Win32_UI_Controls; defined here to avoid pulling in that whole feature.
 const WM_MOUSELEAVE: u32 = 0x02A3;
 /// One wheel notch: a finger's swipe turns the tabs by this much.
@@ -176,6 +180,8 @@ pub struct App {
     reserved: Option<RectI>,
     paused: bool,
     polling: bool,
+    /// The cursor's look interval now: quicker while it is near the island.
+    poll_ms: u32,
     tracking_leave: bool,
     collapse_pending: bool,
     panels: Vec<Box<dyn Panel>>,
@@ -472,13 +478,31 @@ fn tray_visible(cfg: &Config) -> bool {
 
 /// Builds panels in config order, reusing existing ones (they keep their
 /// state and background services).
+/// Without a Notes tab of its own, the Todo tab holds tasks and notes
+/// (`todo/both.rs`); with one, notes stay there, never in two places.
 fn arrange_panels(ids: &[PanelId], mut old: Vec<Box<dyn Panel>>, tx: &EventSender) -> Vec<Box<dyn Panel>> {
+    let notes_apart = ids.contains(&PanelId::Notes);
     ids.iter()
         .map(|id| match old.iter().position(|p| p.id() == *id) {
+            // A Todo tab made for the other case is made again.
+            Some(i) if *id == PanelId::Todo && old_todo_holds_notes(old[i].as_ref()) == notes_apart => {
+                old.swap_remove(i);
+                make_todo(notes_apart)
+            }
             Some(i) => old.swap_remove(i),
+            None if *id == PanelId::Todo => make_todo(notes_apart),
             None => make_panel(*id, tx),
         })
         .collect()
+}
+
+fn make_todo(notes_apart: bool) -> Box<dyn Panel> {
+    if notes_apart { Box::new(crate::todo::panel::TodoPanel::new()) } else { Box::new(crate::todo::both::Both::new()) }
+}
+
+/// Whether a Todo tab already made shows notes too.
+fn old_todo_holds_notes(p: &dyn Panel) -> bool {
+    p.holds_notes()
 }
 
 fn read_config_text() -> String {
@@ -530,6 +554,7 @@ impl App {
             reserved: None,
             paused: false,
             polling: false,
+            poll_ms: POLL_MS,
             tracking_leave: false,
             collapse_pending: false,
             panels,
@@ -1859,6 +1884,20 @@ impl App {
         self.update_tick();
     }
 
+    /// Looks at the cursor every frame while it is near the closed island,
+    /// so it opens as soon as the pointer gets there, as the dock does; far
+    /// from it, every `POLL_MS` (one call to GetCursorPos either way).
+    fn pace_polling(&mut self, zone: RectI, pt: POINT) {
+        let near = (NEAR_DIP * self.monitor.scale).round() as i32;
+        let ms = if near_zone(zone, near, pt.x, pt.y) { NEAR_POLL_MS } else { POLL_MS };
+        if ms != self.poll_ms && self.polling {
+            self.poll_ms = ms;
+            unsafe {
+                SetTimer(Some(self.hwnd()), TIMER_POLL, ms, None);
+            }
+        }
+    }
+
     fn set_polling(&mut self, on: bool) {
         if on == self.polling {
             return;
@@ -1866,6 +1905,7 @@ impl App {
         self.polling = on;
         unsafe {
             if on {
+                self.poll_ms = POLL_MS;
                 SetTimer(Some(self.hwnd()), TIMER_POLL, POLL_MS, None);
             } else {
                 let _ = KillTimer(Some(self.hwnd()), TIMER_POLL);
@@ -1973,7 +2013,11 @@ impl App {
         if self.dragging.is_some() || self.bar_drag.is_some() || self.tab_drag.is_some() || self.pressed_in || self.picker.is_some() {
             return;
         }
-        let inside = self.hot_zone().contains(pt.x, pt.y);
+        let zone = self.hot_zone();
+        let inside = zone.contains(pt.x, pt.y);
+        if self.size != SizeClass::Expanded {
+            self.pace_polling(zone, pt);
+        }
         let now = unsafe { GetTickCount64() };
         let delay = self.cfg.current.island.hover_delay_ms;
         if self.size == SizeClass::Expanded {
@@ -2895,6 +2939,11 @@ fn slim_glow(music: Option<crate::config::Rgba>, on: bool) -> Option<crate::conf
     music.filter(|_| on).map(|c| crate::config::Rgba(c.0, c.1, c.2, 0xCC))
 }
 
+/// Whether (`x`, `y`) is within `near` px of `zone`.
+fn near_zone(zone: RectI, near: i32, x: i32, y: i32) -> bool {
+    x >= zone.left - near && x < zone.right + near && y >= zone.top - near && y < zone.bottom + near
+}
+
 fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) -> Option<crate::config::Rgba> {
     live.filter(|_| on && size != SizeClass::Expanded)
 }
@@ -2902,6 +2951,15 @@ fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cursor_is_looked_at_often_only_near_the_island() {
+        let zone = RectI { left: 800, top: 0, right: 1100, bottom: 46 };
+        assert!(near_zone(zone, 120, 950, 30));
+        assert!(near_zone(zone, 120, 700, 150));
+        assert!(!near_zone(zone, 120, 950, 400));
+        assert!(!near_zone(zone, 120, 100, 10));
+    }
 
     /// The whole app for real, opened, its tabs turned quickly, and closed:
     /// what each step does to the memory. Nothing of the installed app's is

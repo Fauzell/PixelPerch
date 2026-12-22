@@ -44,6 +44,8 @@ pub enum TodoAction {
     /// Fold or unfold the done ones.
     ShowDone,
     ClearDone,
+    /// In the tab with notes (`both.rs`): notes shown, or tasks.
+    Pane(bool),
 }
 
 #[derive(Default)]
@@ -233,6 +235,8 @@ impl Panel for TodoPanel {
             TodoAction::Remove(i) => self.remove(*i),
             TodoAction::ShowDone => self.show_done = !self.show_done,
             TodoAction::ClearDone => self.clear_done(),
+            // Only the tab with notes switches (`both.rs`).
+            TodoAction::Pane(_) => return false,
         }
         true
     }

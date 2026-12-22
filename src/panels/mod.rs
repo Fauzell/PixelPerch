@@ -221,6 +221,10 @@ pub trait Panel {
     fn take_popups(&mut self) -> Vec<crate::popups::PopupKind> {
         Vec::new()
     }
+    /// The Todo tab that shows notes too (`todo/both.rs`).
+    fn holds_notes(&self) -> bool {
+        false
+    }
     /// A countdown to show on the closed island while nothing plays.
     fn countdown(&self) -> Option<String> {
         None

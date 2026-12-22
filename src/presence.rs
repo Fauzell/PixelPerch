@@ -136,7 +136,9 @@ pub fn hover_zone(window: RectI, monitor_top: i32) -> RectI {
 /// up) to at least `catch` px below the island's top.
 pub fn catch_zone(island: RectI, area_top: i32, monitor_top: i32, clear: i32, catch: i32) -> RectI {
     if area_top <= monitor_top {
-        return island;
+        // At the screen's top: from the very edge, where a flung pointer
+        // stops, and a little wider than the island, as a Mac's notch.
+        return RectI { top: monitor_top, left: island.left - clear, right: island.right + clear, ..island };
     }
     RectI { top: area_top - clear, bottom: island.bottom.max(area_top + catch), ..island }
 }
@@ -148,8 +150,8 @@ mod tests {
     #[test]
     fn below_a_bar_the_closed_island_catches_the_pointer_in_a_taller_strip() {
         let line = RectI { left: 900, top: 53, right: 1020, bottom: 57 };
-        // At the screen's top edge the edge stops the pointer: the island as it is.
-        assert_eq!(catch_zone(line, 0, 0, 5, 35), line);
+        // At the screen's top: from the edge itself, where the pointer stops.
+        assert_eq!(catch_zone(line, 0, 0, 5, 35), RectI { top: 0, left: 895, right: 1025, ..line });
         // Below a bar: from the bar's edge down to `catch` below it.
         assert_eq!(catch_zone(line, 53, 0, 5, 35), RectI { top: 48, bottom: 88, ..line });
         // An island taller than that keeps its own height.
