@@ -268,6 +268,9 @@ pub struct Theme {
     pub text: Rgba,
     pub subtext: Rgba,
     pub accent: Rgba,
+    /// A second colour: a plain island then runs from `tint` at its top left
+    /// to this at its bottom right, so it isn't one flat colour.
+    pub tint2: Option<Rgba>,
     /// The user chose how solid it is: used as it is, even without a blur.
     #[serde(skip)]
     pub chosen: bool,
@@ -288,6 +291,7 @@ impl Default for Theme {
             text: WHITE,
             subtext: WHITE_DIM,
             accent: ACCENT,
+            tint2: None,
             chosen: false,
         }
     }
@@ -307,7 +311,8 @@ impl Theme {
     fn with_opacity(&self, percent: f32) -> Theme {
         let a = (percent.clamp(OPACITY_MIN, 100.0) * 2.55).round() as u8;
         let backdrop = if a == 0xFF { Backdrop::Solid } else { Backdrop::Glass };
-        Theme { backdrop, tint: Rgba(self.tint.0, self.tint.1, self.tint.2, a), chosen: true, ..self.clone() }
+        let tint2 = self.tint2.map(|c| Rgba(c.0, c.1, c.2, a));
+        Theme { backdrop, tint: Rgba(self.tint.0, self.tint.1, self.tint.2, a), tint2, chosen: true, ..self.clone() }
     }
 }
 
@@ -369,6 +374,7 @@ fn builtin_themes() -> [(&'static str, Theme); 11] {
                 text: INK,
                 subtext: INK_DIM,
                 accent: ACCENT,
+                tint2: None,
                 chosen: false,
             },
         ),
@@ -745,6 +751,8 @@ pub struct TaskbarCfg {
     pub mac_zoom: bool,
     /// The app's name over its button while the pointer rests on it.
     pub tips: bool,
+    /// An app's icon hops while it starts, as on a Mac (`taskbar/bounce.rs`).
+    pub bounce: bool,
     /// The space between app icons (DIP), as a Mac dock sets it; `None`
     /// keeps the usual button width.
     pub icon_gap: Option<f32>,
@@ -815,6 +823,7 @@ impl Default for TaskbarCfg {
             mac_previews: false,
             mac_zoom: false,
             tips: true,
+            bounce: false,
             icon_gap: None,
             radius: None,
             theme: String::new(),
@@ -1236,6 +1245,7 @@ mod tests {
         assert!(!t.trash);
         assert!(!t.mac_previews);
         assert!(!t.mac_zoom);
+        assert!(!t.bounce);
         assert!(t.tips && t.icon_gap.is_none() && t.radius.is_none());
         let c = parse("theme = \"black\"\n[taskbar]\ntheme = \"glass\"\n").unwrap();
         assert_eq!(c.dock_theme(), &c.themes["glass"]);
@@ -1387,6 +1397,15 @@ speed = \"quick\"
         let c = parse("[themes.black]\nbackdrop=\"solid\"\ntint=\"#101010\"").unwrap();
         assert_eq!(c.themes["black"].tint, Rgba(0x10, 0x10, 0x10, 0xFF));
         assert!(c.themes.contains_key("glass"));
+    }
+
+    #[test]
+    fn a_second_tint_makes_a_gradient_and_follows_the_opacity() {
+        let c = parse("[themes.dusk]\nbackdrop=\"solid\"\ntint=\"#26204A\"\ntint2=\"#0E1A2E\"").unwrap();
+        assert_eq!(c.themes["dusk"].tint2, Some(Rgba(0x0E, 0x1A, 0x2E, 0xFF)));
+        assert_eq!(c.themes["dusk"].with_opacity(50.0).tint2.map(|t| t.3), Some(0x80));
+        // Without it a theme stays one colour.
+        assert_eq!(c.themes["black"].tint2, None);
     }
 
     #[test]

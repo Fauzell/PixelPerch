@@ -16,6 +16,7 @@ mod net;
 mod ontop;
 pub mod badges;
 pub mod bar;
+pub mod bounce;
 mod buttons;
 pub mod clock;
 mod drag;
@@ -118,6 +119,8 @@ const TIMER_NET_LIVE: usize = 16;
 const TIMER_TRAY_MENU: usize = 17;
 /// The docks come above other topmost windows once the windows have settled.
 const TIMER_RAISE: usize = 18;
+/// The next frame of an icon hopping as its app starts.
+const TIMER_BOUNCE: usize = 19;
 /// Longer than Windows takes to bring every window back after Win+D.
 const RAISE_MS: u32 = 700;
 const LANG_MS: u32 = 300;
@@ -307,6 +310,8 @@ struct Host {
     quick_was_open: bool,
     /// Whether Windows' Start was open when its button was pressed.
     start_was_open: bool,
+    /// The app whose icon hops as it starts (`bounce.rs`).
+    bounce: Option<bounce::Bounce>,
     /// Whether Windows' Search was open when its button was pressed.
     search_was_open: bool,
     /// The network as its button last showed it.
@@ -609,6 +614,7 @@ impl Host {
             battery: crate::controls::system::battery(),
             quick_was_open: false,
             start_was_open: false,
+            bounce: None,
             search_was_open: false,
             net: net::link(),
             speed: None,
@@ -881,6 +887,7 @@ impl Host {
             dots: self.cfg.dots,
             mac_zoom: self.cfg.zoom && self.cfg.mac_zoom,
             trash: self.cfg.trash.then(|| self.trash_cell(i)),
+            bouncing: self.bounce.is_some(),
             start: self.cfg.start,
             battery: self.battery,
             net: self.cfg.network.then_some(self.net),
@@ -1221,6 +1228,50 @@ impl Host {
         }
     }
 
+    /// App `key`, just started from dock `i`, hops until its window comes.
+    fn start_bounce(&mut self, i: usize, key: String) {
+        self.bounce = Some(bounce::Bounce::new(key));
+        unsafe {
+            SetTimer(Some(self.bars[i].hwnd), TIMER_BOUNCE, lens::FRAME_MS, None);
+        }
+        // Gives the window room above the dock first.
+        self.redraw_all();
+    }
+
+    /// The hopping app and how high it is now (DIP).
+    fn hop(&self) -> Option<(String, f32)> {
+        let b = self.bounce.as_ref()?;
+        Some((b.key.clone(), bounce::lift(b.elapsed(self.cfg.speed.pace()), bar::ICON * self.cfg.icon_scale())))
+    }
+
+    fn on_bounce_timer(&mut self, i: usize) {
+        let pace = self.cfg.speed.pace();
+        let Some(b) = self.bounce.as_mut() else {
+            unsafe {
+                let _ = KillTimer(Some(self.bars[i].hwnd), TIMER_BOUNCE);
+            }
+            return;
+        };
+        let ms = b.elapsed(pace);
+        if b.opened_ms.is_none() && self.tasks.groups().iter().any(|g| g.key == b.key && !g.windows.is_empty()) {
+            b.opened_ms = Some(ms);
+        }
+        if bounce::done(ms, b.opened_ms) {
+            self.bounce = None;
+            unsafe {
+                let _ = KillTimer(Some(self.bars[i].hwnd), TIMER_BOUNCE);
+            }
+            // Back to the dock's own size, nothing lifted.
+            self.redraw_all();
+            return;
+        }
+        let Some((key, lift)) = self.hop() else { return };
+        for j in 0..self.bars.len() {
+            let g = self.bar_groups(j).iter().position(|g| g.key == key);
+            self.bars[j].set_lift(g, lift, &self.dev, &self.text, &self.theme);
+        }
+    }
+
     fn on_lens_timer(&mut self, i: usize) {
         let out = self.bars[i].hiding.place() == Place::Out;
         match self.bars[i].lens.step(self.cfg.speed.pace()).filter(|_| out) {
@@ -1386,6 +1437,7 @@ impl Host {
             WM_TIMER if wp.0 == peekbar::TIMER_PEEK => self.on_peek_timer(i),
             WM_TIMER if wp.0 == peekbar::TIMER_AIM => self.on_aim_timer(i),
             WM_TIMER if wp.0 == TIMER_LENS => self.on_lens_timer(i),
+            WM_TIMER if wp.0 == TIMER_BOUNCE => self.on_bounce_timer(i),
             WM_APP_NUMBER => self.on_number(wp.0, lp.0 != 0),
             WM_APP_PINS => self.on_windows_pins(),
             WM_APP_NET => self.on_net_changed(),

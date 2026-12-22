@@ -108,6 +108,18 @@ const SLIDE_FADE_MS: i64 = 200;
 /// spring had taken it. An animation that stands still takes over for sure,
 /// but a spring started at once after it starts from the plain value: set
 /// both.
+/// From `from` at the top left to `to` at the bottom right of whatever it
+/// fills, sized with it (relative points).
+fn gradient(c: &Compositor, from: Rgba, to: Rgba) -> Result<CompositionBrush> {
+    let g = c.CreateLinearGradientBrush()?;
+    g.SetStartPoint(Vector2 { x: 0.0, y: 0.0 })?;
+    g.SetEndPoint(Vector2 { x: 1.0, y: 1.0 })?;
+    let stops = g.ColorStops()?;
+    stops.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, color(from))?)?;
+    stops.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, color(to))?)?;
+    g.cast()
+}
+
 fn at_once2(c: &Compositor, v: Vector2) -> Result<Vector2KeyFrameAnimation> {
     let a = c.CreateVector2KeyFrameAnimation()?;
     a.InsertKeyFrame(0.0, v)?;
@@ -311,7 +323,10 @@ impl IslandVisual {
                 self.shoulders.set_brushes(&back, Some(&tint))?;
             }
             Backdrop::Solid => {
-                let back: CompositionBrush = c.CreateColorBrushWithColor(color(t.tint))?.cast()?;
+                let back: CompositionBrush = match t.tint2 {
+                    Some(end) => gradient(c, t.tint, end)?,
+                    None => c.CreateColorBrushWithColor(color(t.tint))?.cast()?,
+                };
                 self.backdrop.SetBrush(&back)?;
                 self.tint.SetBrush(None::<&CompositionBrush>)?;
                 self.shoulders.set_brushes(&back, None)?;

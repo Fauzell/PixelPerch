@@ -788,3 +788,5 @@ Zoom as on a Mac	Phóng to như trên Mac
 Icons grow out of the dock and push their neighbours aside	Biểu tượng lớn vượt khỏi dock và đẩy các biểu tượng bên cạnh ra
 Names over the apps	Tên trên ứng dụng
 The app's name while the pointer rests on its icon	Tên ứng dụng khi con trỏ dừng trên biểu tượng
+Bounce when an app opens	Nảy khi mở ứng dụng
+Its icon hops until its window is there	Biểu tượng nảy cho đến khi cửa sổ hiện ra

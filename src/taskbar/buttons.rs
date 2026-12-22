@@ -409,7 +409,7 @@ impl Host {
         let sources = [TRASH.to_string()];
         let icon = self.icons.get(&self.dev, key, &sources, px);
         let large = if self.cfg.zoom { self.icons.get_zoom(&self.dev, key, &sources, px, large_px) } else { None };
-        TaskCell { icon, large, badge: None, running: false, active: false, flashing: false }
+        TaskCell { icon, large, badge: None, running: false, active: false, flashing: false, lift: 0.0 }
     }
 
     /// App `key`'s name and its largest icon, for the Mac look's previews.
@@ -430,6 +430,7 @@ impl Host {
         let large_px = LARGE_PX.max(icons::native_icon_px(ICON * 2.0, scale));
         let active = self.tasks.active();
         let groups = self.bar_groups(i);
+        let hop = self.hop();
         let mut out = Vec::with_capacity(groups.len());
         for g in &groups {
             let sources = self.icon_sources(g);
@@ -443,6 +444,7 @@ impl Host {
                 running: !g.windows.is_empty(),
                 active: active.is_some_and(|a| g.windows.contains(&a)),
                 flashing: g.flashing,
+                lift: hop.as_ref().filter(|(k, _)| *k == g.key).map_or(0.0, |(_, l)| *l),
             });
         }
         out
@@ -598,7 +600,13 @@ impl Host {
     pub(super) fn click_task(&mut self, i: usize, g: usize, anchor: Option<RectI>) {
         let Some(group) = self.bar_groups(i).get(g).cloned() else { return };
         match click_action(&group, self.tasks.active(), winwatch::is_minimised) {
-            TaskClick::Launch => self.launch_group(&group),
+            TaskClick::Launch => {
+                self.launch_group(&group);
+                // Only an app that starts hops, not one opening one more window.
+                if self.cfg.bounce && group.windows.is_empty() {
+                    self.start_bounce(i, group.key.clone());
+                }
+            }
             TaskClick::Activate(h) => winwatch::activate(h),
             TaskClick::Minimize(h) => winwatch::minimize(h),
             TaskClick::Choose => {

@@ -236,6 +236,9 @@ pub struct BarScene {
     pub chevron: Option<bool>,
     /// The Recycle Bin's button (`[taskbar] trash`), drawn as an app's.
     pub trash: Option<TaskCell>,
+    /// An app's icon hops (`bounce.rs`): the window has room above the
+    /// dock for it, and nothing is clipped to the glass.
+    pub bouncing: bool,
     /// With the "Show desktop" strip at the end.
     pub desktop: bool,
     /// Its short line; without it the strip shows only under the pointer.
@@ -275,6 +278,8 @@ pub struct TaskCell {
     pub active: bool,
     /// One of its windows asks for attention.
     pub flashing: bool,
+    /// How high it hops as its app starts (DIP, `bounce.rs`).
+    pub lift: f32,
 }
 
 /// Whether a dock is to come above other topmost windows: its strip always,
@@ -775,6 +780,19 @@ impl Bar {
         self.show_hover(hover, theme);
     }
 
+    fn bouncing(&self) -> bool {
+        self.scene.as_ref().is_some_and(|s| s.bouncing)
+    }
+
+    /// The next frame of a hopping icon: app `g` is `lift` DIP up.
+    pub fn set_lift(&mut self, g: Option<usize>, lift: f32, dev: &RenderDevice, text: &TextCache, theme: &Theme) {
+        let Some(scene) = &mut self.scene else { return };
+        for (j, t) in scene.tasks.iter_mut().enumerate() {
+            t.lift = if Some(j) == g { lift } else { 0.0 };
+        }
+        self.draw_lens(dev, text, theme);
+    }
+
     /// The next frame of the effect under the pointer.
     pub fn draw_lens(&mut self, dev: &RenderDevice, text: &TextCache, theme: &Theme) {
         self.lay_out();
@@ -814,13 +832,13 @@ impl Bar {
         let dock = self.dock_for(parts.len, swell);
         let rest = self.dock_for(parts.len, rest_swell());
         self.rest = Some(rest);
-        let swollen = !self.lens.at_rest() || self.dock.is_some_and(|d| across(d, vertical) != across(rest, vertical));
+        let swollen = !self.lens.at_rest() || self.bouncing() || self.dock.is_some_and(|d| across(d, vertical) != across(rest, vertical));
         let res = if swollen { self.swell_to(self.pushed(dock, parts.len), parts.len) } else { self.spring_to(dock) };
         if let Err(e) = res {
             log::debug(&format!("taskbar resize failed: {e}"));
         }
         // Icons grown out of the dock show above it.
-        if let Err(e) = self.visual.unclip_content(self.lens.mac && !self.lens.at_rest()) {
+        if let Err(e) = self.visual.unclip_content((self.lens.mac && !self.lens.at_rest()) || self.bouncing()) {
             log::debug(&format!("taskbar unclip failed: {e}"));
         }
         // Into window coordinates: the window can be larger than the dock.
@@ -834,10 +852,10 @@ impl Bar {
     /// Puts the dock on `dock` at once, in a window with room for all it
     /// may still swell; back to its own size once it has gone down.
     fn swell_to(&mut self, dock: RectI, len: f32) -> Result<()> {
-        if self.lens.at_rest() {
+        if self.lens.at_rest() && !self.bouncing() {
             return self.settle(dock);
         }
-        let window = if self.lens.mac {
+        let window = if self.lens.mac || self.bouncing() {
             self.dock_for(len + 2.0 * Lens::most_push() + 2.0, rest_swell() + mac_rise(self.icons))
         } else {
             self.dock_for(len, rest_swell() + BUMP)
@@ -1098,6 +1116,16 @@ impl Look<'_> {
     }
 }
 
+/// `icon` `lift` DIP away from the screen's edge, as it hops.
+fn hopped(icon: RectF, side: Side, lift: f32) -> RectF {
+    match side {
+        Side::Bottom => RectF { y: icon.y - lift, ..icon },
+        Side::Top => RectF { y: icon.y + lift, ..icon },
+        Side::Left => RectF { x: icon.x + lift, ..icon },
+        Side::Right => RectF { x: icon.x - lift, ..icon },
+    }
+}
+
 /// How far the Mac's zoom lets an icon rise out of the dock (DIP).
 fn mac_rise(icons: f32) -> f32 {
     ICON * icons * MAC_GROWTH + 4.0
@@ -1216,6 +1244,7 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
         p.round_rect(highlight_rect(cell, side, zoom), HIGHLIGHT_RADIUS * zoom, c);
     }
     let icon = if look.lens.mac { risen(cell, side, ICON * look.icons, ICON * zoom) } else { centred(cell, ICON * zoom) };
+    let icon = hopped(icon, side, t.lift);
     match (&t.icon, &t.large) {
         (_, Some(large)) if zoom >= ZOOM_MIN => p.scaled_image(large, icon),
         (Some(bmp), _) => p.crisp_image(bmp, icon),
@@ -1584,13 +1613,13 @@ mod tests {
     fn a_secondary_dock_without_a_tray_keeps_only_the_clock_after_apps() {
         let make = || BarScene {
             clock: Some(("16:00".into(), "17/12/2026".into())),
-            accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent, dots: false, mac_zoom: false, trash: None,
+            accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent, dots: false, mac_zoom: false, trash: None, bouncing: false,
             mic: Some(Mic { muted: false, in_use: false }),
             lang: Some(super::super::lang::LangLabel { lang: "ZHO".into(), region: "CN".into() }),
             battery: Some((80, true)), net: Some(Net::Wired), net_rates: Some((1.0, 2.0)),
             sound: Some(Sound::of(0.5, false)), quick: true, tray: vec![None], chevron: Some(false),
             desktop: true, desktop_line: true,
-            tasks: vec![TaskCell { icon: None, large: None, running: true, active: false, flashing: false, badge: None }],
+            tasks: vec![TaskCell { icon: None, large: None, running: true, active: false, flashing: false, badge: None, lift: 0.0 }],
         };
         let main = make().with_tray(true);
         let second = make().with_tray(false);
@@ -1776,6 +1805,7 @@ mod tests {
             running,
             active,
             flashing: false,
+            lift: 0.0,
         };
         let contents = Contents {
             search: true, tasks: 8, chevron: true, mic: true, lang: true, net: true,
@@ -1807,7 +1837,7 @@ mod tests {
                 search: true,
                 mic: Some(Mic { muted: false, in_use: false }),
                 lang: Some(super::super::lang::LangLabel { lang: "ENG".into(), region: "IN".into() }),
-                start_logo: StartLogo::Accent, dots: mac, mac_zoom: mac, trash: None,
+                start_logo: StartLogo::Accent, dots: mac, mac_zoom: mac, trash: None, bouncing: false,
                 start: true,
                 battery: Some((84, false)),
                 net: Some(Net::Wifi(Some(3))),

@@ -34,7 +34,7 @@ use windows::Win32::UI::Input::{
     RIM_TYPEKEYBOARD, RegisterRawInputDevices,
 };
 use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_WINDOW_HANDLE, PBT_POWERSETTINGCHANGE, RI_KEY_BREAK};
-use windows::core::{HSTRING, IInspectable, Interface, PCWSTR, Result, implement};
+use windows::core::{GUID, HSTRING, IInspectable, Interface, PCWSTR, Result, implement};
 
 use crate::events::{AppEvent, EventSender};
 use crate::log;
@@ -79,6 +79,16 @@ impl DuckTrack {
     }
 }
 
+/// The event context the JalurAtas Control Center sets the volume with
+/// (its Controls.cs, `Audio.Mark`). Its slider is its own feedback, so the
+/// island shows no volume popup for it, as a Mac shows no HUD while its
+/// Control Center slider moves; the keys still pop it.
+const CONTROL_CENTER: GUID = GUID::from_u128(0x6A0D3B7E_2C4F_4E1A_9B5D_4A1C8E7F3D21);
+
+fn from_control_center(context: &GUID) -> bool {
+    *context == CONTROL_CENTER
+}
+
 #[implement(IAudioEndpointVolumeCallback)]
 struct VolumeCallback {
     tx: EventSender,
@@ -108,6 +118,7 @@ impl IAudioEndpointVolumeCallback_Impl for VolumeCallback_Impl {
                     super::volume_keys::recent_volume_key(),
                 )
             });
+            let popup = popup && !from_control_center(&d.guidEventContext);
             self.tx.send(AppEvent::Volume { level: d.fMasterVolume, muted, popup });
         }
         Ok(())
@@ -441,6 +452,14 @@ impl Drop for WifiWatch {
 #[cfg(test)]
 mod wifi_tests {
     use super::*;
+
+    #[test]
+    fn only_the_control_centers_own_volume_changes_skip_the_popup() {
+        assert!(from_control_center(&GUID::from_u128(0x6A0D3B7E_2C4F_4E1A_9B5D_4A1C8E7F3D21)));
+        // Keys, the mixer and other apps send another context, or none.
+        assert!(!from_control_center(&GUID::zeroed()));
+        assert!(!from_control_center(&GUID::from_u128(1)));
+    }
 
     #[test]
     fn joining_leaving_or_switching_networks_is_news() {

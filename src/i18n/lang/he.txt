@@ -789,3 +789,5 @@ Zoom as on a Mac	הגדלה כמו במק
 Icons grow out of the dock and push their neighbours aside	הסמלים גדלים אל מחוץ למעגן ודוחפים את שכניהם הצידה
 Names over the apps	שמות מעל היישומים
 The app's name while the pointer rests on its icon	שם היישום כשהסמן נח על הסמל שלו
+Bounce when an app opens	קפיצה כשיישום נפתח
+Its icon hops until its window is there	הסמל קופץ עד שהחלון מופיע

@@ -788,3 +788,5 @@ Zoom as on a Mac	像 Mac 一样放大
 Icons grow out of the dock and push their neighbours aside	图标放大并伸出程序坞，把相邻图标推开
 Names over the apps	应用上方显示名称
 The app's name while the pointer rests on its icon	指针停在图标上时显示应用名称
+Bounce when an app opens	打开应用时弹跳
+Its icon hops until its window is there	图标会弹跳，直到窗口出现

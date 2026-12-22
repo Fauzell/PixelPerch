@@ -54,6 +54,7 @@ Bluetooth devices
 Bluetooth devices disconnecting
 Bluetooth is off
 Bottom
+Bounce when an app opens
 Brightness
 Brightness can't be changed on this screen
 Built-in screen
@@ -250,6 +251,7 @@ It is in {}
 It starts with Windows, for this account only.
 It stays on your PC. Off in Settings, Tabs.
 Items to keep
+Its icon hops until its window is there
 Its level; a click opens the volume, the wheel over it turns it
 Its settings and history are gone too.
 Its settings are kept for the next time.

@@ -1766,7 +1766,11 @@ impl App {
     fn island_theme(&self) -> crate::config::Theme {
         let theme = self.cfg.current.active_theme().clone();
         let theme = match self.tinted {
-            Some(c) => crate::config::Theme { tint: crate::render::music_tint(theme.tint, c), ..theme },
+            Some(c) => crate::config::Theme {
+                tint: crate::render::music_tint(theme.tint, c),
+                tint2: theme.tint2.map(|t| crate::render::music_tint(t, c)),
+                ..theme
+            },
             None => theme,
         };
         if self.solid_now { solid_of(theme) } else { theme }
@@ -2876,7 +2880,8 @@ fn solid_closed(on: bool, size: SizeClass) -> bool {
 /// `theme` with its tint as one solid colour.
 fn solid_of(theme: crate::config::Theme) -> crate::config::Theme {
     let crate::config::Rgba(r, g, b, _) = theme.tint;
-    crate::config::Theme { backdrop: crate::config::Backdrop::Solid, tint: crate::config::Rgba(r, g, b, 0xFF), ..theme }
+    let tint2 = theme.tint2.map(|c| crate::config::Rgba(c.0, c.1, c.2, 0xFF));
+    crate::config::Theme { backdrop: crate::config::Backdrop::Solid, tint: crate::config::Rgba(r, g, b, 0xFF), tint2, ..theme }
 }
 
 /// The thin line's glow: the music's colour, only when the island is asked

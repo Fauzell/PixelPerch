@@ -254,6 +254,20 @@ copies ask the newest release for `update-arm64.json`.
 - **The island's strip and the work area**: `app.rs keep_room` tells the dock
   the strip it keeps (`taskbar::island_strip`), and `Host::keep_space` leaves it
   out of the work area too, so a race at sign-in can't give it to windows.
+- **Icons hop as their app starts** (`[taskbar] bounce`, `bounce.rs`): a
+  click on a button with no window lifts its icon (`TaskCell::lift`,
+  `hopped`) in hops of `HOP_MS` until the hop in which its first window came
+  has landed, or `MAX_MS`. While it hops the window has the Mac zoom's room
+  above the glass and nothing is clipped (`BarScene::bouncing`); frames go
+  through `Bar::set_lift`, not a whole redraw.
+- **A gradient island** (`tint2` in a theme): a plain (`solid`) island runs
+  from `tint` at its top left to `tint2` at its bottom right
+  (`render/island.rs gradient`); the music's colour and the opacity apply to
+  both ends.
+- **The JalurAtas Control Center's volume** (`CONTROL_CENTER` in
+  `popups/sources.rs`): its slider sets the volume with a GUID of its own as
+  the event context, and the island shows no volume popup for that, as a
+  Mac shows no HUD while its Control Center slider moves. Keys still pop it.
 - **Pins** are imported from Windows once, then kept in the config.
 - **Grouping** (`matches_pin`): when a pin and a window both name an app id, the
   id alone decides, as on Windows; else the program does. A browser's profiles

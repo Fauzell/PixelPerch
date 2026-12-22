@@ -788,3 +788,5 @@ Zoom as on a Mac	Mac जैसा ज़ूम
 Icons grow out of the dock and push their neighbours aside	आइकन डॉक से बाहर बड़े होते हैं और पड़ोसियों को किनारे करते हैं
 Names over the apps	ऐप्स के ऊपर नाम
 The app's name while the pointer rests on its icon	पॉइंटर आइकन पर रुकने पर ऐप का नाम
+Bounce when an app opens	ऐप खुलने पर उछाल
+Its icon hops until its window is there	विंडो आने तक उसका आइकन उछलता है
