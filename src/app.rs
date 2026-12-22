@@ -61,9 +61,11 @@ const TIMER_POPUP: usize = 3;
 /// Twice a second while the open panel shows something that moves (seek bar, lyrics).
 const TIMER_TICK: usize = 4;
 /// Waits after a clipboard change before reading it, so the copying app
-/// can finish writing (reading at once makes its write fail).
+/// can finish writing (reading at once makes its write fail), and so other
+/// apps that sync the clipboard (KDE Connect, Windows' own history) read
+/// it first: reading while they retry made them miss the copy.
 const TIMER_CLIP: usize = 5;
-const CLIP_SETTLE_MS: u32 = 150;
+const CLIP_SETTLE_MS: u32 = 600;
 /// Windows' volume popup can come a little after ours.
 const OSD_AWAY_MS: u64 = 2500;
 /// The idle island's clock moves on.

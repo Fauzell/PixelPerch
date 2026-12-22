@@ -52,7 +52,8 @@ pub fn keep_copy(owner: Option<&str>, picture: bool, skip: &[String]) -> bool {
 }
 
 /// The program that put what is on the clipboard there (file name,
-/// lowercase), while the clipboard is open.
+/// lowercase). Needs no open clipboard, so it is asked before opening it:
+/// looking the program up is slow, and others wait while it is open.
 fn owner_app() -> Option<String> {
     let w = unsafe { GetClipboardOwner() }.ok()?;
     let mut pid = 0u32;
@@ -207,7 +208,7 @@ fn text() -> Option<String> {
     Some(String::from_utf16_lossy(&wide))
 }
 
-fn read_open(paused: bool, keep_private: bool, skip: &[String]) -> Option<(Captured, bool, Option<String>)> {
+fn read_open(paused: bool, keep_private: bool, skip: &[String], app: Option<String>) -> Option<(Captured, bool, Option<String>)> {
     let can = format("CanIncludeInClipboardHistory");
     let can_include = unsafe { IsClipboardFormatAvailable(can) }
         .is_ok()
@@ -228,7 +229,6 @@ fn read_open(paused: bool, keep_private: bool, skip: &[String]) -> Option<(Captu
     } else {
         None
     };
-    let app = owner_app();
     got.filter(|c| keep_copy(app.as_deref(), matches!(c, Captured::Image(_)), skip)).map(|c| (c, private, app))
 }
 
@@ -248,10 +248,14 @@ pub fn read_text(hwnd: HWND) -> Option<String> {
 /// empty, or another app keeps it locked.
 /// Returns the content, whether it is private, and the program it came from.
 pub fn read(hwnd: HWND, paused: bool, keep_private: bool, skip: &[String]) -> Option<(Captured, bool, Option<String>)> {
-    if paused || !open(hwnd) {
+    if paused {
         return None;
     }
-    let out = read_open(paused, keep_private, skip);
+    let app = owner_app();
+    if !open(hwnd) {
+        return None;
+    }
+    let out = read_open(paused, keep_private, skip, app);
     unsafe {
         let _ = CloseClipboard();
     }
