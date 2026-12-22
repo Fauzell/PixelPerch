@@ -284,6 +284,13 @@ copies ask the newest release for `update-arm64.json`.
   `panels`, the Todo tab is `Both`, a two-part switch over the tasks or the
   notes; with one, notes stay in their own tab (`arrange_panels`,
   `Panel::holds_notes`), so one file never has two panels writing it.
+- **The tray's icons on a strip at the top** (`strip.rs`, `[taskbar]
+  tray_in_strip`): the owner's JalurAtas posts `PixelPerch.StripTray` to a
+  dock with its window in wParam; the dock answers with one `WM_COPYDATA`
+  (`dwData` "PT"), a line per icon: window, id, callback, version, icon
+  handle, program, tooltip. The strip draws them and sends clicks itself.
+  With the switch on, the dock shows no tray icons and no "^"; the tray
+  host still runs, as the strip needs it.
 - **The JalurAtas Control Center's volume** (`CONTROL_CENTER` in
   `popups/sources.rs`): its slider sets the volume with a GUID of its own as
   the event context, and the island shows no volume popup for that, as a
