@@ -443,7 +443,7 @@ fn sync_in_place(h: &mut Host, cfg: &Config, pins_changed: bool) {
     if pins_changed {
         h.load_pins();
     }
-    h.set_theme(cfg.active_theme());
+    h.set_theme(cfg.dock_theme());
     h.read_lang();
     h.refresh_tray();
     if h.flyout.as_ref().is_some_and(|f| f.flyout.kind == flyout::FlyoutKind::TrayOverflow && !h.bar_has_tray(f.bar)) {
@@ -570,7 +570,7 @@ impl Host {
             side: geometry::resolve_side(cfg.taskbar.edge, windows_side),
             windows_side,
             cfg: cfg.taskbar.clone(),
-            theme: cfg.active_theme().clone(),
+            theme: cfg.dock_theme().clone(),
             dev: dev.clone(),
             tx: tx.clone(),
             text: TextCache::default(),
@@ -861,6 +861,7 @@ impl Host {
             mic: self.mic_button(),
             lang: self.lang.clone(),
             start_logo: self.cfg.start_logo,
+            dots: self.cfg.dots,
             start: self.cfg.start,
             battery: self.battery,
             net: self.cfg.network.then_some(self.net),

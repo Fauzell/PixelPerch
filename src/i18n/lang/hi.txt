@@ -777,3 +777,5 @@ Black and white icons	श्वेत-श्याम आइकन
 Apps and tray icons in shades of grey	ऐप और ट्रे आइकन धूसर रंगों में
 Tray icons on the dock	डॉक पर ट्रे आइकन
 Off: they all wait under the ^ button	बंद: सभी ^ बटन के नीचे रहते हैं
+Dots under running apps	चल रहे ऐप के नीचे बिंदु
+As on a Mac: no square behind the app in front	Mac की तरह: सामने वाले ऐप के पीछे कोई चौकोर नहीं

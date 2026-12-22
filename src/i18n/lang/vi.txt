@@ -777,3 +777,5 @@ Black and white icons	Biểu tượng đen trắng
 Apps and tray icons in shades of grey	Biểu tượng ứng dụng và khay hệ thống màu xám
 Tray icons on the dock	Biểu tượng khay trên dock
 Off: they all wait under the ^ button	Tắt: tất cả nằm trong nút ^
+Dots under running apps	Dấu chấm dưới ứng dụng đang chạy
+As on a Mac: no square behind the app in front	Như trên Mac: không có ô vuông sau ứng dụng phía trước

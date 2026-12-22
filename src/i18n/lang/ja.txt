@@ -777,3 +777,5 @@ Black and white icons	白黒のアイコン
 Apps and tray icons in shades of grey	アプリとトレイのアイコンをグレーで表示
 Tray icons on the dock	ドックにトレイアイコン
 Off: they all wait under the ^ button	オフ: すべて ^ ボタンの中に入ります
+Dots under running apps	起動中のアプリの下に点
+As on a Mac: no square behind the app in front	Mac と同じく、手前のアプリの後ろに四角を出しません

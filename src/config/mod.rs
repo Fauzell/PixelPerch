@@ -733,6 +733,11 @@ pub struct TaskbarCfg {
     pub start_logo: StartLogo,
     /// App and tray icons drawn in shades of grey.
     pub mono: bool,
+    /// A dot under each running app and no square behind any, as on a Mac.
+    pub dots: bool,
+    /// The theme (a name in `[themes]`) the dock is drawn in; empty: the
+    /// island's.
+    pub theme: String,
     /// The Start button on the dock; off, the Windows key still opens Start (#40).
     pub start: bool,
     /// Fitted to its contents, or the screen's whole width (#21).
@@ -790,6 +795,8 @@ impl Default for TaskbarCfg {
             ime: false,
             start_logo: StartLogo::Accent,
             mono: false,
+            dots: false,
+            theme: String::new(),
             start: true,
             width: BarWidth::Fit,
             clock: false,
@@ -1017,6 +1024,12 @@ impl Config {
     }
 
     /// The selected theme, or `glass` when the name is unknown.
+    /// The dock's theme: its own when it names one that exists, else the
+    /// island's.
+    pub fn dock_theme(&self) -> &Theme {
+        self.themes.get(&self.taskbar.theme).filter(|_| !self.taskbar.theme.is_empty()).unwrap_or_else(|| self.active_theme())
+    }
+
     pub fn active_theme(&self) -> &Theme {
         self.themes
             .get(&self.theme)
@@ -1198,6 +1211,12 @@ mod tests {
         let t = TaskbarCfg::default();
         assert!(!t.mono);
         assert!(t.tray_icons);
+        assert!(!t.dots);
+        let c = parse("theme = \"black\"\n[taskbar]\ntheme = \"glass\"\n").unwrap();
+        assert_eq!(c.dock_theme(), &c.themes["glass"]);
+        assert_eq!(c.active_theme(), &c.themes["black"]);
+        let c = parse("theme = \"black\"\n[taskbar]\ntheme = \"nothing\"\n").unwrap();
+        assert_eq!(c.dock_theme(), &c.themes["black"]);
         assert!(!parse("[taskbar]\ntray_icons = false\n").unwrap().taskbar.tray_icons);
         let c = parse("[taskbar]\nmono = true\nstart_logo = \"white\"\n").unwrap();
         assert!(c.taskbar.mono);

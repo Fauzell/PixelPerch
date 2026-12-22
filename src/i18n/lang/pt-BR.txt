@@ -777,3 +777,5 @@ Black and white icons	Ícones em preto e branco
 Apps and tray icons in shades of grey	Ícones dos apps e da bandeja em tons de cinza
 Tray icons on the dock	Ícones da bandeja no dock
 Off: they all wait under the ^ button	Desligado: todos ficam sob o botão ^
+Dots under running apps	Pontos sob os apps abertos
+As on a Mac: no square behind the app in front	Como no Mac: sem quadrado atrás do app em primeiro plano

@@ -35,6 +35,7 @@ Apps on each screen
 Apps show up here once they play something.
 Apps, Windows settings and your files, by name
 Area
+As on a Mac: no square behind the app in front
 Assistants
 Auto
 Auto-hide
@@ -139,6 +140,7 @@ Disconnect
 Disconnected
 Disk Management
 Display
+Dots under running apps
 Down and up beside the icon, every second
 Drag all
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc

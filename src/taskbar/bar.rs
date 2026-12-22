@@ -96,6 +96,9 @@ const CHEVRON: f32 = 12.0;
 const PILL_THICK: f32 = 3.0;
 const PILL_RUNNING: f32 = 6.0;
 const PILL_ACTIVE: f32 = 16.0;
+/// The running dot (DIP) and how light it is, with `dots` on.
+const DOT: f32 = 4.0;
+const DOT_ALPHA: u8 = 0xC8;
 /// Behind the app in front, and behind one asking for attention.
 const ACTIVE_ALPHA: u8 = 0x1E;
 const FLASH_ALPHA: u8 = 0x60;
@@ -206,6 +209,8 @@ pub struct BarScene {
     pub lang: Option<super::lang::LangLabel>,
     /// The Start button's colours.
     pub start_logo: StartLogo,
+    /// Running apps get a dot, and none a square behind it (`[taskbar] dots`).
+    pub dots: bool,
     /// With the Start button (#40).
     pub start: bool,
     /// (percent, charging); `None` on a PC without a battery.
@@ -821,7 +826,7 @@ impl Bar {
             w: dock.width() as f32 / s - 2.0 * dx,
             h: dock.height() as f32 / s - 2.0 * dy,
         };
-        let look = Look { theme, side: self.side, lens: self.lens, hair: 1.0 / s, icons: self.icons, radius: self.radius_dip() };
+        let look = Look { theme, side: self.side, lens: self.lens, hair: 1.0 / s, icons: self.icons, radius: self.radius_dip(), dots: scene.dots };
         let res = draw_on(self.visual.content_surface(), &dev.dwrite, text, theme, s, |p| paint(p, &self.parts, body, scene, &look));
         if let Err(e) = res {
             log::debug(&format!("taskbar draw failed: {e}"));
@@ -842,6 +847,10 @@ impl Bar {
                 None => *r,
             };
             let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_));
+            // With dots, as on a Mac, an app under the pointer only grows.
+            if app && self.scene.as_ref().is_some_and(|sc| sc.dots) {
+                return RectF::default();
+            }
             let grows = app && full.is_some();
             let r = match hit {
                 BarHit::Tray(_) | BarHit::Chevron | BarHit::Mic | BarHit::Sound | BarHit::Quick
@@ -1011,6 +1020,8 @@ struct Look<'a> {
     icons: f32,
     /// Its corners (DIP): square while it lies flat.
     radius: f32,
+    /// Dots under running apps, as on a Mac.
+    dots: bool,
 }
 
 impl Look<'_> {
@@ -1105,7 +1116,7 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
     let (theme, side) = (look.theme, look.side);
     let back = if t.flashing {
         Some(Rgba(accent.0, accent.1, accent.2, FLASH_ALPHA))
-    } else if t.active {
+    } else if t.active && !look.dots {
         Some(Rgba(theme.text.0, theme.text.1, theme.text.2, ACTIVE_ALPHA))
     } else {
         None
@@ -1126,7 +1137,10 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
         p.round_rect(r, BADGE_H / 2.0, BADGE_COLOR);
         p.text(n, r, &st);
     }
-    if t.running {
+    if t.running && look.dots {
+        let r = dot_rect(cell, side, zoom);
+        p.circle(r.x + r.w / 2.0, r.y + r.h / 2.0, DOT / 2.0, Rgba(theme.text.0, theme.text.1, theme.text.2, DOT_ALPHA));
+    } else if t.running {
         let c = if t.active { accent } else { theme.subtext };
         let pill = pill_rect(cell, side, t.active, zoom);
         p.round_rect(pill, PILL_THICK / 2.0, c);
@@ -1191,6 +1205,13 @@ fn speed_spots(cell: RectF, icon: bool, text_w: f32, zoom: f32) -> (RectF, f32) 
 fn icon_scale(chosen: f32, thick: f32) -> f32 {
     let room = (thick - 2.0 * HIGHLIGHT_EDGE - ICON_ROOM) / ICON;
     chosen.min(room).max(1.0)
+}
+
+/// The running dot: where the pill would be, a circle `DOT` across.
+fn dot_rect(cell: RectF, side: Side, zoom: f32) -> RectF {
+    let pill = pill_rect(cell, side, false, zoom);
+    let (cx, cy) = (pill.x + pill.w / 2.0, pill.y + pill.h / 2.0);
+    RectF { x: cx - DOT / 2.0, y: cy - DOT / 2.0, w: DOT, h: DOT }
 }
 
 /// The running pill: centred along the cell, midway between the screen-edge
@@ -1471,7 +1492,7 @@ mod tests {
     fn a_secondary_dock_without_a_tray_keeps_only_the_clock_after_apps() {
         let make = || BarScene {
             clock: Some(("16:00".into(), "17/12/2026".into())),
-            accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent,
+            accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent, dots: false,
             mic: Some(Mic { muted: false, in_use: false }),
             lang: Some(super::super::lang::LangLabel { lang: "ZHO".into(), region: "CN".into() }),
             battery: Some((80, true)), net: Some(Net::Wired), net_rates: Some((1.0, 2.0)),
@@ -1686,7 +1707,7 @@ mod tests {
                 search: true,
                 mic: Some(Mic { muted: false, in_use: false }),
                 lang: Some(super::super::lang::LangLabel { lang: "ENG".into(), region: "IN".into() }),
-                start_logo: StartLogo::Accent,
+                start_logo: StartLogo::Accent, dots: false,
                 start: true,
                 battery: Some((84, false)),
                 net: Some(Net::Wifi(Some(3))),
@@ -1699,7 +1720,7 @@ mod tests {
                 desktop: true,
                 desktop_line: true,
             };
-            let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS };
+            let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS, dots: false };
             paint(p, &parts, RectF { x: 0.0, y: h - thick, w, h: thick }, &scene, &look);
         });
     }
@@ -1719,5 +1740,20 @@ mod tests {
             let strength = (i.min(FRAMES - 1 - i) as f32 / 4.0).min(1.0);
             picture(&format!("film-dock-{i:03}"), THICK + 10.0, |w| Lens { at: w * (0.08 + 0.6 * i as f32 / (FRAMES - 1) as f32), strength, on: true });
         }
+    }
+}
+
+#[cfg(test)]
+mod dot_tests {
+    use super::*;
+
+    #[test]
+    fn the_running_dot_sits_where_the_pill_would_be() {
+        let cell = RectF { x: 10.0, y: 0.0, w: 40.0, h: 48.0 };
+        let pill = pill_rect(cell, Side::Bottom, false, 1.0);
+        let dot = dot_rect(cell, Side::Bottom, 1.0);
+        assert_eq!((dot.w, dot.h), (DOT, DOT));
+        assert!((dot.x + dot.w / 2.0 - (pill.x + pill.w / 2.0)).abs() < 0.01);
+        assert!((dot.y + dot.h / 2.0 - (pill.y + pill.h / 2.0)).abs() < 0.01);
     }
 }

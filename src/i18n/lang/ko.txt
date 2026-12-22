@@ -777,3 +777,5 @@ Black and white icons	흑백 아이콘
 Apps and tray icons in shades of grey	앱과 트레이 아이콘을 회색 톤으로
 Tray icons on the dock	독에 트레이 아이콘
 Off: they all wait under the ^ button	끄면 모두 ^ 버튼 안에 들어갑니다
+Dots under running apps	실행 중인 앱 아래 점
+As on a Mac: no square behind the app in front	Mac처럼 앞에 있는 앱 뒤에 사각형을 그리지 않습니다

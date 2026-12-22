@@ -777,3 +777,5 @@ Black and white icons	Чёрно-белые значки
 Apps and tray icons in shades of grey	Значки приложений и трея в оттенках серого
 Tray icons on the dock	Значки трея на доке
 Off: they all wait under the ^ button	Выкл.: все ждут под кнопкой ^
+Dots under running apps	Точки под запущенными приложениями
+As on a Mac: no square behind the app in front	Как на Mac: без квадрата за активным приложением

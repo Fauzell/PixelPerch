@@ -227,6 +227,9 @@ copies ask the newest release for `update-arm64.json`.
   switch clears the icon caches (`sync_slot` in `mod.rs`).
 - **Tray icons off the dock** (`[taskbar] tray_icons = false`): every icon
   waits under "^" (`refresh_tray` in `traybar.rs`).
+- **A Mac-like dock** (`[taskbar] dots`, `[taskbar] theme`): a dot under each
+  running app and no square behind any (`dot_rect` in `bar.rs`); the dock may
+  use a theme of its own from `[themes]` (`Config::dock_theme`).
 - **Pins** are imported from Windows once, then kept in the config.
 - **Grouping** (`matches_pin`): when a pin and a window both name an app id, the
   id alone decides, as on Windows; else the program does. A browser's profiles

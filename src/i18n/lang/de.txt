@@ -777,3 +777,5 @@ Black and white icons	Schwarz-weiße Symbole
 Apps and tray icons in shades of grey	App- und Infobereichssymbole in Grautönen
 Tray icons on the dock	Infobereichssymbole im Dock
 Off: they all wait under the ^ button	Aus: Alle warten hinter der Schaltfläche ^
+Dots under running apps	Punkte unter laufenden Apps
+As on a Mac: no square behind the app in front	Wie auf dem Mac: kein Quadrat hinter der App im Vordergrund

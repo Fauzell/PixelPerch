@@ -777,3 +777,5 @@ Black and white icons	Icônes en noir et blanc
 Apps and tray icons in shades of grey	Icônes des apps et de la zone de notification en niveaux de gris
 Tray icons on the dock	Icônes de la zone de notification dans le dock
 Off: they all wait under the ^ button	Désactivé : elles attendent toutes sous le bouton ^
+Dots under running apps	Points sous les apps ouvertes
+As on a Mac: no square behind the app in front	Comme sur un Mac : pas de carré derrière l'app au premier plan
