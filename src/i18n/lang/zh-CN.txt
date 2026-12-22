@@ -770,3 +770,5 @@ This replaces your settings, notes, tasks and reminders.	这会替换你的设�
 The backup couldn't be saved.	无法保存备份。
 This is no PixelPerch backup, or it is damaged.	这不是 PixelPerch 备份，或者文件已损坏。
 The backup couldn't be restored. Nothing was changed.	无法恢复备份。没有任何更改。
+Notch curve	刘海弧度
+Hanging shape only	仅限悬挂形状

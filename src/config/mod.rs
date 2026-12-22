@@ -201,13 +201,26 @@ pub struct IslandCfg {
     pub reserve: bool,
     /// Size of the closed idle clock, in percent (`100..=150`) (#62).
     pub clock_size: f32,
+    /// Width (and depth) of the curved shoulders where a hanging notch meets
+    /// the top edge, in DIPs (`SHOULDER_MIN..=SHOULDER_MAX`).
+    pub shoulder: f32,
 }
 
 /// Bounds for `[island] clock_size` (percent).
 pub const CLOCK_SIZE_MIN: f32 = 100.0;
 pub const CLOCK_SIZE_MAX: f32 = 150.0;
 
+/// Bounds for `[island] shoulder` (DIPs). Past the closed island's lowest
+/// height the curve would hang below its body.
+pub const SHOULDER_MIN: f32 = 4.0;
+pub const SHOULDER_MAX: f32 = 24.0;
+
 impl IslandCfg {
+    /// The hanging notch's shoulder width in DIPs, kept within bounds.
+    pub fn shoulder_dip(&self) -> f32 {
+        self.shoulder.clamp(SHOULDER_MIN, SHOULDER_MAX)
+    }
+
     /// Scale factor for the closed idle clock pill (`1.0..=1.5`).
     pub fn clock_scale(&self) -> f32 {
         self.clock_size.clamp(CLOCK_SIZE_MIN, CLOCK_SIZE_MAX) / 100.0
@@ -242,6 +255,7 @@ impl Default for IslandCfg {
             music_title: false,
             reserve: false,
             clock_size: CLOCK_SIZE_MIN,
+            shoulder: crate::layout::SHOULDER_DIP,
         }
     }
 }
@@ -1380,6 +1394,14 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
     fn unknown_theme_name_falls_back_to_glass() {
         let c = parse("theme=\"nope\"").unwrap();
         assert_eq!(c.active_theme().backdrop, Backdrop::Glass);
+    }
+
+    #[test]
+    fn shoulder_defaults_to_12_and_clamps_to_4_24() {
+        assert_eq!(Config::default().island.shoulder_dip(), 12.0);
+        assert_eq!(parse("[island]\nshoulder = 20").unwrap().island.shoulder_dip(), 20.0);
+        assert_eq!(parse("[island]\nshoulder = 1").unwrap().island.shoulder_dip(), 4.0);
+        assert_eq!(parse("[island]\nshoulder = 99").unwrap().island.shoulder_dip(), 24.0);
     }
 
     #[test]

@@ -770,3 +770,5 @@ This replaces your settings, notes, tasks and reminders.	現在の設定、メ�
 The backup couldn't be saved.	バックアップを保存できませんでした。
 This is no PixelPerch backup, or it is damaged.	PixelPerch のバックアップではないか、壊れています。
 The backup couldn't be restored. Nothing was changed.	バックアップを復元できませんでした。何も変更されていません。
+Notch curve	ノッチのカーブ
+Hanging shape only	吊り下げのみ

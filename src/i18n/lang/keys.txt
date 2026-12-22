@@ -200,6 +200,7 @@ Group Policy
 Hang from the edge like the notch, or float above it
 Hanging
 Hanging joins the top edge like a laptop notch
+Hanging shape only
 Heavy rain
 Hidden
 Hidden (password). Click to copy it again.
@@ -360,6 +361,7 @@ Not set up
 Not supported on this Windows build
 Not there now
 Notch
+Notch curve
 Notes
 Nothing came out of that file
 Nothing copied yet

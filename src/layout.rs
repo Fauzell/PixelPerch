@@ -173,7 +173,8 @@ pub fn frame_rect(monitor: RectI, scale: f32, cfg: &IslandCfg) -> RectI {
     SizeClass::ALL.iter().map(|s| island_rect(monitor, scale, cfg, *s)).reduce(|a, b| a.union(&b)).unwrap_or_default()
 }
 
-/// Width of the curved "shoulders" where a hanging notch meets the top edge.
+/// Default width of the curved "shoulders" where a hanging notch meets the
+/// top edge (`[island] shoulder` changes it).
 pub const SHOULDER_DIP: f32 = 12.0;
 
 /// Shoulder width (DIPs) for a state: only a hanging notch has them, and not
@@ -181,7 +182,7 @@ pub const SHOULDER_DIP: f32 = 12.0;
 pub fn shoulder_dip(cfg: &IslandCfg, size: SizeClass) -> f32 {
     match (cfg.shape, size) {
         (Shape::Hanging, SizeClass::Slim) | (Shape::Floating, _) => 0.0,
-        (Shape::Hanging, _) => SHOULDER_DIP,
+        (Shape::Hanging, _) => cfg.shoulder_dip(),
     }
 }
 
@@ -380,6 +381,9 @@ mod tests {
         assert_eq!(shoulder_dip(&hang, SizeClass::Expanded), SHOULDER_DIP);
         assert_eq!(shoulder_dip(&hang, SizeClass::Slim), 0.0);
         assert_eq!(shoulder_dip(&float, SizeClass::Expanded), 0.0);
+        let wide = IslandCfg { shoulder: 20.0, ..hang };
+        assert_eq!(shoulder_dip(&wide, SizeClass::Collapsed), 20.0);
+        assert_eq!(shoulder_dip(&wide, SizeClass::Slim), 0.0);
     }
 
     #[test]
