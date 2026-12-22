@@ -144,8 +144,8 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const WHEEL_NOTCH: i32 = 120;
 /// Content fades: out fast when closing, in once the shape has mostly grown.
 const FADE_OUT_MS: i64 = 90;
-const FADE_IN_MS: i64 = 160;
-const FADE_IN_DELAY_MS: i64 = 90;
+const FADE_IN_MS: i64 = 120;
+const FADE_IN_DELAY_MS: i64 = 40;
 
 pub struct App {
     pub cfg: ConfigHolder,

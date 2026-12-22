@@ -404,7 +404,21 @@ pub struct MusicPanel {
     /// For while nothing plays.
     last: Option<empty::Last>,
     places: Vec<empty::Place>,
+    /// What `places` were made for, and when: opening the island again
+    /// reuses them, as reading the Start menu and the icons each time made
+    /// every opening late (`PLACES_FOR`).
+    places_for: Option<(PlacesKey, std::time::Instant)>,
     brands: Brands,
+}
+
+type PlacesKey = (String, Vec<String>, bool);
+
+/// How long the players' list is kept before it is read again.
+const PLACES_FOR: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Whether the players' list made for `had` still does for `want`.
+fn places_still_good(had: Option<&(PlacesKey, std::time::Instant)>, want: &PlacesKey, now: std::time::Instant) -> bool {
+    had.is_some_and(|(k, at)| k == want && now.duration_since(*at) < PLACES_FOR)
 }
 
 impl MusicPanel {
@@ -429,6 +443,7 @@ impl MusicPanel {
             over_volume: false,
             last: None,
             places: Vec::new(),
+            places_for: None,
             brands: Brands::default(),
         }
     }
@@ -580,7 +595,13 @@ impl Panel for MusicPanel {
 
     fn on_open(&mut self, ctx: &mut Ctx) {
         if self.snap.is_none() {
-            self.places = empty::places(ctx.dev, &ctx.cfg.music.player, ctx.cfg.taskbar.pinned.as_deref().unwrap_or_default(), ctx.cfg.music.icons_only);
+            let pinned = ctx.cfg.taskbar.pinned.as_deref().unwrap_or_default();
+            let key: PlacesKey = (ctx.cfg.music.player.clone(), pinned.to_vec(), ctx.cfg.music.icons_only);
+            let now = std::time::Instant::now();
+            if !places_still_good(self.places_for.as_ref(), &key, now) {
+                self.places = empty::places(ctx.dev, &key.0, &key.1, key.2);
+                self.places_for = Some((key, now));
+            }
         }
     }
 
@@ -792,6 +813,18 @@ fn step_volume(current: f32, delta: i32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_players_list_is_read_again_only_when_its_inputs_change_or_it_is_old() {
+        let now = std::time::Instant::now();
+        let key: PlacesKey = ("".into(), vec!["a.lnk".into()], false);
+        assert!(!places_still_good(None, &key, now));
+        let had = (key.clone(), now);
+        assert!(places_still_good(Some(&had), &key, now + std::time::Duration::from_secs(10)));
+        assert!(!places_still_good(Some(&had), &key, now + PLACES_FOR));
+        let other: PlacesKey = ("Spotify.exe".into(), vec!["a.lnk".into()], false);
+        assert!(!places_still_good(Some(&had), &other, now));
+    }
     use crate::ui::painter::shot;
 
     #[test]
