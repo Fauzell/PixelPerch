@@ -249,7 +249,8 @@ copies ask the newest release for `update-arm64.json`.
   nothing. It once glided to a 0x0 square at the corner, leaving a grey trail.
 - **The island's strip and the work area**: `app.rs keep_room` tells the dock
   the strip it keeps (`taskbar::island_strip`), and `Host::keep_space` leaves it
-  out of the work area too, so a race at sign-in can't give it to windows.- **Pins** are imported from Windows once, then kept in the config.
+  out of the work area too, so a race at sign-in can't give it to windows.
+- **Pins** are imported from Windows once, then kept in the config.
 - **Grouping** (`matches_pin`): when a pin and a window both name an app id, the
   id alone decides, as on Windows; else the program does. A browser's profiles
   each name their own, so each gets a button, with the icon, name and command
