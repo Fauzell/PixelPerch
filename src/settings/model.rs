@@ -452,10 +452,15 @@ pub fn pages() -> Vec<Page> {
                     Control::Choice {
                         table: "taskbar",
                         key: "start_logo",
-                        options: &[("accent", k!("Accent colour")), ("windows", k!("Windows blue"))],
-                        get: |c| if c.taskbar.start_logo == StartLogo::Windows { "windows" } else { "accent" },
+                        options: &[("accent", k!("Accent colour")), ("windows", k!("Windows blue")), ("white", k!("White"))],
+                        get: |c| match c.taskbar.start_logo {
+                            StartLogo::Accent => "accent",
+                            StartLogo::Windows => "windows",
+                            StartLogo::White => "white",
+                        },
                     },
                 ),
+                row(k!("Black and white icons"), k!("Apps and tray icons in shades of grey"), toggle("taskbar", "mono", |c| c.taskbar.mono)),
                 row(k!("Start on the dock"), k!("Off: the Windows key still opens Start"), toggle("taskbar", "start", |c| c.taskbar.start)),
                 row(k!("Search on the dock"), k!("Opens Windows' search"), toggle("taskbar", "search", |c| c.taskbar.search)),
                 row(k!("Microphone on the dock"), k!("Shows when it's muted or in use; a click opens its settings"), toggle("taskbar", "mic", |c| c.taskbar.mic)),
@@ -744,7 +749,7 @@ mod tests {
             .collect();
         assert_eq!(
             keys,
-            ["enabled", "shape", "width", "edge", "vertical_align", "autohide", "hide", "under", "monitors", "apps", "tray", "badges", "start_logo", "start", "search", "mic", "network", "net_speed", "sound", "language", "ime", "battery", "quick", "clock", "wheel_volume", "desktop", "desktop_line", "zoom", "speed", "height", "icons", "gap"]
+            ["enabled", "shape", "width", "edge", "vertical_align", "autohide", "hide", "under", "monitors", "apps", "tray", "badges", "start_logo", "mono", "start", "search", "mic", "network", "net_speed", "sound", "language", "ime", "battery", "quick", "clock", "wheel_volume", "desktop", "desktop_line", "zoom", "speed", "height", "icons", "gap"]
         );
     }
 

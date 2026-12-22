@@ -217,6 +217,9 @@ copies ask the newest release for `update-arm64.json`.
 - **Re-entrancy**: menus and COM calls pump messages while `Host` is borrowed.
   Messages that come then are queued (`Deferred`). Keep to that pattern, or it
   panics, and a panic ends the app (`panic = "abort"`).
+- **A black-and-white dock** (`[taskbar] mono`, `start_logo = "white"`):
+  icon pixels are greyed before upload (`icons::upload`), so a change of the
+  switch clears the icon caches (`sync_slot` in `mod.rs`).
 - **Pins** are imported from Windows once, then kept in the config.
 - **Grouping** (`matches_pin`): when a pin and a window both name an app id, the
   id alone decides, as on Windows; else the program does. A browser's profiles

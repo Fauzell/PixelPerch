@@ -211,6 +211,12 @@ pub fn exe_icon(dev: &RenderDevice, path: &str) -> Result<ID2D1Bitmap1> {
 /// An icon as a bitmap at its own pixel size, or shrunk (smoothly) to
 /// `max_px` when it is larger. The icon stays the caller's.
 pub fn icon_bitmap(dev: &RenderDevice, icon: HICON, max_px: u32) -> Result<ID2D1Bitmap1> {
+    let (w, h, px) = icon_pbgra(icon, max_px)?;
+    upload_pbgra(dev, w, h, &px)
+}
+
+/// The pixels `icon_bitmap` uploads: premultiplied BGRA, `max_px` at most.
+pub fn icon_pbgra(icon: HICON, max_px: u32) -> Result<(u32, u32, Vec<u8>)> {
     unsafe {
         let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let src = wic.CreateBitmapFromHICON(icon)?;
@@ -221,14 +227,14 @@ pub fn icon_bitmap(dev: &RenderDevice, icon: HICON, max_px: u32) -> Result<ID2D1
         if w.max(h) <= max_px {
             let mut px = vec![0u8; (w * h * 4) as usize];
             conv.CopyPixels(std::ptr::null(), w * 4, &mut px)?;
-            return upload_pbgra(dev, w, h, &px);
+            return Ok((w, h, px));
         }
         let (sw, sh) = ((w * max_px / w.max(h)).max(1), (h * max_px / w.max(h)).max(1));
         let scaler = wic.CreateBitmapScaler()?;
         scaler.Initialize(&conv, sw, sh, WICBitmapInterpolationModeHighQualityCubic)?;
         let mut px = vec![0u8; (sw * sh * 4) as usize];
         scaler.CopyPixels(std::ptr::null(), sw * 4, &mut px)?;
-        upload_pbgra(dev, sw, sh, &px)
+        Ok((sw, sh, px))
     }
 }
 

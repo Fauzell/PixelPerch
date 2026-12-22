@@ -593,6 +593,8 @@ pub enum StartLogo {
     Accent,
     /// Windows' own blue.
     Windows,
+    /// Plain white, for a black-and-white dock.
+    White,
 }
 
 /// How fast the dock moves: its springs, fades and growing icons.
@@ -727,6 +729,8 @@ pub struct TaskbarCfg {
     pub ime: bool,
     /// The Start button's colours.
     pub start_logo: StartLogo,
+    /// App and tray icons drawn in shades of grey.
+    pub mono: bool,
     /// The Start button on the dock; off, the Windows key still opens Start (#40).
     pub start: bool,
     /// Fitted to its contents, or the screen's whole width (#21).
@@ -782,6 +786,7 @@ impl Default for TaskbarCfg {
             language: true,
             ime: false,
             start_logo: StartLogo::Accent,
+            mono: false,
             start: true,
             width: BarWidth::Fit,
             clock: false,
@@ -1183,6 +1188,15 @@ mod tests {
         let c = parse("[taskbar]\nlanguage = false\nstart_logo = \"windows\"\n").unwrap();
         assert!(!c.taskbar.language);
         assert_eq!(c.taskbar.start_logo, StartLogo::Windows);
+    }
+
+    #[test]
+    fn a_black_and_white_dock_is_chosen_not_given() {
+        let t = TaskbarCfg::default();
+        assert!(!t.mono);
+        let c = parse("[taskbar]\nmono = true\nstart_logo = \"white\"\n").unwrap();
+        assert!(c.taskbar.mono);
+        assert_eq!(c.taskbar.start_logo, StartLogo::White);
     }
 
     #[test]

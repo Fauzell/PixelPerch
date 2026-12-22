@@ -772,3 +772,6 @@ This is no PixelPerch backup, or it is damaged.	Bu bir PixelPerch yedeği değil
 The backup couldn't be restored. Nothing was changed.	Yedek geri yüklenemedi. Hiçbir şey değiştirilmedi.
 Notch curve	Çentik eğrisi
 Hanging shape only	Yalnızca asılı biçimde
+White	Beyaz
+Black and white icons	Siyah beyaz simgeler
+Apps and tray icons in shades of grey	Uygulama ve tepsi simgeleri gri tonlarında

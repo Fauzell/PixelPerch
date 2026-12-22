@@ -773,3 +773,6 @@ This is no PixelPerch backup, or it is damaged.	זה אינו גיבוי של Pi
 The backup couldn't be restored. Nothing was changed.	לא ניתן היה לשחזר את הגיבוי. דבר לא השתנה.
 Notch curve	עיקול החריץ
 Hanging shape only	בצורה תלויה בלבד
+White	לבן
+Black and white icons	סמלים בשחור-לבן
+Apps and tray icons in shades of grey	סמלי היישומים והמגש בגווני אפור

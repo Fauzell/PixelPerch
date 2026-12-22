@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, SIZE, WPARAM};
@@ -23,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, Interface, PCWSTR, Result};
 
 use crate::render::device::RenderDevice;
-use crate::render::image::{icon_bitmap, upload_pbgra};
+use crate::render::image::{icon_pbgra, upload_pbgra};
 
 /// How a running window's own icon is named among an app's icon sources.
 const WINDOW_PREFIX: &str = "window:";
@@ -55,6 +56,34 @@ fn file_of(source: &str) -> Option<(i32, &str)> {
     Some((index.parse().ok()?, path))
 }
 
+/// Whether the dock draws its icons in shades of grey (`taskbar.mono`).
+static MONO: AtomicBool = AtomicBool::new(false);
+
+/// Sets `taskbar.mono`; true when it changed, so pictures made before are
+/// stale.
+pub fn set_mono(on: bool) -> bool {
+    MONO.swap(on, Ordering::Relaxed) != on
+}
+
+/// Premultiplied BGRA pixels in shades of grey: each takes the brightness
+/// of its colour, which never exceeds its alpha, so it stays premultiplied.
+pub(super) fn greyed(mut px: Vec<u8>) -> Vec<u8> {
+    for p in px.chunks_exact_mut(4) {
+        let y = (u32::from(p[0]) * 18 + u32::from(p[1]) * 183 + u32::from(p[2]) * 55 + 128) >> 8;
+        let y = y.min(u32::from(p[0].max(p[1]).max(p[2]))) as u8;
+        p[0] = y;
+        p[1] = y;
+        p[2] = y;
+    }
+    px
+}
+
+/// Uploads an icon's pixels, greyed first when the dock is black and white.
+pub(super) fn upload(dev: &RenderDevice, w: u32, h: u32, px: Vec<u8>) -> Result<ID2D1Bitmap1> {
+    let px = if MONO.load(Ordering::Relaxed) { greyed(px) } else { px };
+    upload_pbgra(dev, w, h, &px)
+}
+
 /// Icon `index` of `path`, `px` square.
 fn file_icon(dev: &RenderDevice, path: &str, index: i32, px: i32) -> Result<ID2D1Bitmap1> {
     let mut icon = HICON::default();
@@ -63,7 +92,7 @@ fn file_icon(dev: &RenderDevice, path: &str, index: i32, px: i32) -> Result<ID2D
     if icon.is_invalid() {
         return Err(windows::core::Error::from_hresult(E_FAIL));
     }
-    let bmp = icon_bitmap(dev, icon, side);
+    let bmp = icon_pbgra(icon, side).and_then(|(w, h, px)| upload(dev, w, h, px));
     unsafe {
         let _ = DestroyIcon(icon);
     }
@@ -196,7 +225,7 @@ fn window_icon(dev: &RenderDevice, hwnd: isize, px: i32) -> Result<ID2D1Bitmap1>
     let class = |which| Some(unsafe { GetClassLongPtrW(h, which) }).filter(|&i| i != 0);
     let icon = ICON_SIZES.into_iter().find_map(ask).or_else(|| class(GCLP_HICON)).or_else(|| class(GCLP_HICONSM)).ok_or_else(|| windows::core::Error::from_hresult(E_FAIL))?;
     // The icon stays the window's.
-    icon_bitmap(dev, HICON(icon as *mut _), px.max(1) as u32)
+    icon_pbgra(HICON(icon as *mut _), px.max(1) as u32).and_then(|(w, h, buf)| upload(dev, w, h, buf))
 }
 
 /// Whether an app whose window had no icon is due to be asked again, after
@@ -209,7 +238,7 @@ fn retry_due(tries: u32, since: Duration) -> bool {
 /// `px` square.
 pub fn shell_icon(dev: &RenderDevice, source: &str, px: i32) -> Result<ID2D1Bitmap1> {
     let (w, h, buf) = icon_pixels(source, px)?;
-    upload_pbgra(dev, w, h, &buf)
+    upload(dev, w, h, buf)
 }
 
 /// Icon sizes Windows apps ship (the sizes Windows itself asks for at its
@@ -328,7 +357,7 @@ pub(super) fn hicon_bitmap(dev: &RenderDevice, icon: HICON, px: i32) -> Result<I
         conv.Initialize(&src, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeMedianCut)?;
         let (w, h, buf) = pixels_of(&conv.cast()?)?;
         let (w, h, buf) = resized(&wic, (w, h, premultiplied(buf)), side)?;
-        upload_pbgra(dev, w, h, &buf)
+        upload(dev, w, h, buf)
     }
 }
 
@@ -345,7 +374,7 @@ pub(super) fn image_file_bitmap(dev: &RenderDevice, path: &str, px: i32) -> Resu
     let (w, h, buf) = crate::render::image::decode_pixels(&bytes, side)?;
     let wic: IWICImagingFactory = unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)? };
     let (w, h, buf) = resized(&wic, (w, h, buf), side)?;
-    upload_pbgra(dev, w, h, &buf)
+    upload(dev, w, h, buf)
 }
 
 /// Loads the shell icon for a serialized PIDL using `IShellItemImageFactory`.
@@ -357,7 +386,7 @@ pub(super) fn pidl_icon(dev: &RenderDevice, pidl: &[u8], px: i32) -> Result<ID2D
     let wic: IWICImagingFactory = unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)? };
     let (w, h, buf) = factory_pixels(&wic, &factory, px, SIIGBF_ICONONLY)?;
     let (w, h, buf) = resized(&wic, (w, h, buf), side)?;
-    upload_pbgra(dev, w, h, &buf)
+    upload(dev, w, h, buf)
 }
 
 /// The shell's icon, asked for at exactly `px` (the app's own image of that
@@ -457,6 +486,18 @@ mod tests {
             let after = shape_distance(&small.2, &zoom_down.2);
             println!("{} shape: shipped 48 px {shape:5.1}, zoom {after:5.1} (colour {diff:5.1}) {src}", if after > SAME_SHAPE { "!!" } else { "OK" });
         }
+    }
+
+    #[test]
+    fn greyed_icons_keep_their_alpha_and_stay_premultiplied() {
+        // A half-transparent premultiplied red, an opaque green, a clear pixel.
+        let g = greyed(vec![0, 0, 128, 128, 0, 255, 0, 255, 0, 0, 0, 0]);
+        assert_eq!(g[0], g[1]);
+        assert_eq!(g[1], g[2]);
+        assert_eq!(g[3], 128);
+        assert!(g[0] <= g[3]);
+        assert!(g[4] == g[5] && g[5] == g[6] && g[4] > 150);
+        assert_eq!(&g[8..], &[0, 0, 0, 0]);
     }
 
     #[test]
@@ -673,7 +714,7 @@ impl IconCache {
         if window_of(first).is_some() || file_of(first).is_some() {
             return self.get(dev, key, sources, large);
         }
-        match zoom_pixels(first, small, large).and_then(|(w, h, px)| upload_pbgra(dev, w, h, &px)) {
+        match zoom_pixels(first, small, large).and_then(|(w, h, px)| upload(dev, w, h, px)) {
             Ok(bmp) => {
                 self.map.insert(k, (sources.to_vec(), Some(bmp.clone())));
                 Some(bmp)

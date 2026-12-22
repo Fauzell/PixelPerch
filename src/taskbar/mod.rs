@@ -409,6 +409,13 @@ pub fn sync(cfg: &Config, dev: &RenderDevice, tx: &EventSender) {
 
 fn sync_slot(slot: &mut Option<Host>, cfg: &Config, dev: &RenderDevice, tx: &EventSender) {
     let want = mode_of(&cfg.taskbar);
+    // Icons already drawn in the other look are drawn again.
+    if icons::set_mono(cfg.taskbar.mono)
+        && let Some(h) = slot.as_mut()
+    {
+        h.icons.clear();
+        h.tray_view.bitmaps.clear();
+    }
     if let Some(h) = slot.as_mut()
         && Some(h.mode) == want
     {

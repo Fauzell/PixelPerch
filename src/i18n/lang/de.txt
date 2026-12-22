@@ -772,3 +772,6 @@ This is no PixelPerch backup, or it is damaged.	Das ist keine PixelPerch-Sicheru
 The backup couldn't be restored. Nothing was changed.	Die Sicherung konnte nicht wiederhergestellt werden. Nichts wurde geändert.
 Notch curve	Notch-Rundung
 Hanging shape only	Nur hängende Form
+White	Weiß
+Black and white icons	Schwarz-weiße Symbole
+Apps and tray icons in shades of grey	App- und Infobereichssymbole in Grautönen

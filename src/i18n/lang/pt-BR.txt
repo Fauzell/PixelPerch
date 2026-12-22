@@ -772,3 +772,6 @@ This is no PixelPerch backup, or it is damaged.	Este não é um backup do PixelP
 The backup couldn't be restored. Nothing was changed.	Não foi possível restaurar o backup. Nada foi alterado.
 Notch curve	Curva do notch
 Hanging shape only	Só na forma pendurada
+White	Branco
+Black and white icons	Ícones em preto e branco
+Apps and tray icons in shades of grey	Ícones dos apps e da bandeja em tons de cinza

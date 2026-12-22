@@ -772,3 +772,6 @@ This is no PixelPerch backup, or it is damaged.	Это не резервная �
 The backup couldn't be restored. Nothing was changed.	Не удалось восстановить резервную копию. Ничего не изменено.
 Notch curve	Изгиб выреза
 Hanging shape only	Только для свисающей формы
+White	Белый
+Black and white icons	Чёрно-белые значки
+Apps and tray icons in shades of grey	Значки приложений и трея в оттенках серого

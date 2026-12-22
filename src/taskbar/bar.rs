@@ -1214,6 +1214,7 @@ fn logo_colours(logo: StartLogo, accent: Rgba) -> [Rgba; 4] {
         StartLogo::Accent => [accent; 4],
         // Windows' blue, light at the top left and deepest at the bottom right.
         StartLogo::Windows => [Rgba(0x4C, 0xC2, 0xFF, 0xFF), Rgba(0x2B, 0xA4, 0xF5, 0xFF), Rgba(0x1A, 0x92, 0xEC, 0xFF), Rgba(0x00, 0x78, 0xD4, 0xFF)],
+        StartLogo::White => [Rgba(0xFF, 0xFF, 0xFF, 0xFF); 4],
     }
 }
 
@@ -1415,6 +1416,7 @@ mod tests {
         assert!(blue[0].2 >= blue[1].2 && blue[1].2 >= blue[3].2);
         assert!(blue[0].1 > blue[3].1);
         assert!(blue.iter().all(|c| c.2 > c.0 && c.3 == 0xFF));
+        assert_eq!(logo_colours(StartLogo::White, MIC_TEST_ACCENT), [Rgba(0xFF, 0xFF, 0xFF, 0xFF); 4]);
     }
 
     #[test]

@@ -28,6 +28,7 @@ Animation speed
 Anime
 App
 Appearance
+Apps and tray icons in shades of grey
 Apps listed in the Task Manager tab
 Apps not kept
 Apps on each screen
@@ -43,6 +44,7 @@ Backup
 Battery opens
 Behaviour
 Black
+Black and white icons
 Bluetooth
 Bluetooth and devices
 Bluetooth devices
@@ -681,6 +683,7 @@ Which monitor shows the island
 Which one?
 Which tabs the open island has, and their keys
 While something plays
+White
 Wi-Fi
 Wi-Fi is off
 Wi-Fi or cable; a click shows how fast it is

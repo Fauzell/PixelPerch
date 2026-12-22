@@ -772,3 +772,6 @@ This is no PixelPerch backup, or it is damaged.	Đây không phải bản sao l�
 The backup couldn't be restored. Nothing was changed.	Không thể khôi phục bản sao lưu. Chưa có gì thay đổi.
 Notch curve	Độ cong tai thỏ
 Hanging shape only	Chỉ dạng treo
+White	Trắng
+Black and white icons	Biểu tượng đen trắng
+Apps and tray icons in shades of grey	Biểu tượng ứng dụng và khay hệ thống màu xám

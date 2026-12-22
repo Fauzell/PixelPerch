@@ -772,3 +772,6 @@ This is no PixelPerch backup, or it is damaged.	यह PixelPerch का बै�
 The backup couldn't be restored. Nothing was changed.	बैकअप पुनर्स्थापित नहीं हो सका। कुछ भी नहीं बदला गया।
 Notch curve	नॉच का घुमाव
 Hanging shape only	केवल लटकते आकार के लिए
+White	सफ़ेद
+Black and white icons	श्वेत-श्याम आइकन
+Apps and tray icons in shades of grey	ऐप और ट्रे आइकन धूसर रंगों में

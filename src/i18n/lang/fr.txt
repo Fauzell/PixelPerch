@@ -772,3 +772,6 @@ This is no PixelPerch backup, or it is damaged.	Ce n’est pas une sauvegarde Pi
 The backup couldn't be restored. Nothing was changed.	La sauvegarde n’a pas pu être restaurée. Rien n’a été modifié.
 Notch curve	Courbe de l'encoche
 Hanging shape only	Forme suspendue uniquement
+White	Blanc
+Black and white icons	Icônes en noir et blanc
+Apps and tray icons in shades of grey	Icônes des apps et de la zone de notification en niveaux de gris

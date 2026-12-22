@@ -772,3 +772,6 @@ This is no PixelPerch backup, or it is damaged.	PixelPerch のバックアップ
 The backup couldn't be restored. Nothing was changed.	バックアップを復元できませんでした。何も変更されていません。
 Notch curve	ノッチのカーブ
 Hanging shape only	吊り下げのみ
+White	白
+Black and white icons	白黒のアイコン
+Apps and tray icons in shades of grey	アプリとトレイのアイコンをグレーで表示

@@ -21,7 +21,7 @@ use super::{Host, TIMER_TRAY_MENU, clock, icons};
 use crate::config::BarMonitors;
 use crate::layout::RectI;
 use crate::log;
-use crate::render::image::icon_bitmap;
+use crate::render::image::icon_pbgra;
 use crate::i18n::tr;
 
 /// What the dock knows of the tray between redraws.
@@ -36,7 +36,7 @@ pub(super) struct TrayView {
     settings: Vec<IconSetting>,
     ids: Vec<TrayId>,
     /// Pictures by icon, picture and size (a failed one is remembered).
-    bitmaps: HashMap<(TrayId, isize, i32), Option<ID2D1Bitmap1>>,
+    pub(super) bitmaps: HashMap<(TrayId, isize, i32), Option<ID2D1Bitmap1>>,
     /// The left button's next release ends a double click already sent.
     swallow_up: bool,
 }
@@ -134,7 +134,7 @@ impl Host {
         if let Some(b) = self.tray_view.bitmaps.get(&key) {
             return b.clone();
         }
-        let b = icon_bitmap(&self.dev, h, px.max(1) as u32).map_err(|e| log::debug(&format!("tray icon picture failed: {e}"))).ok();
+        let b = icon_pbgra(h, px.max(1) as u32).and_then(|(w, hh, buf)| icons::upload(&self.dev, w, hh, buf)).map_err(|e| log::debug(&format!("tray icon picture failed: {e}"))).ok();
         self.tray_view.bitmaps.insert(key, b.clone());
         b
     }

@@ -772,3 +772,6 @@ This is no PixelPerch backup, or it is damaged.	PixelPerch 백업이 아니거�
 The backup couldn't be restored. Nothing was changed.	백업을 복원하지 못했습니다. 바뀐 것은 없습니다.
 Notch curve	노치 곡선
 Hanging shape only	매달기 모양에만 적용
+White	흰색
+Black and white icons	흑백 아이콘
+Apps and tray icons in shades of grey	앱과 트레이 아이콘을 회색 톤으로
