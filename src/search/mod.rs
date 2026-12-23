@@ -6,9 +6,11 @@ pub mod calc;
 pub mod index;
 pub mod pages;
 pub mod panel;
+pub mod rates;
 pub mod recent;
 pub mod running;
 pub mod shell;
+pub mod strip;
 
 use std::collections::HashMap;
 
@@ -36,6 +38,8 @@ pub enum Target {
     Answer(String),
     /// An open window of the app above it.
     Window(isize),
+    /// Words for the JalurAtas strip: a timer or one of its controls.
+    Strip(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -339,7 +343,10 @@ fn rank_in(apps: &[AppItem], files: &[String], query: &str, lang: Lang) -> Vec<F
     all.sort_by_key(|(s, _)| *s);
     let web = Found { name: trf("Search the web for “{}”", &[&query]), detail: String::new(), target: Target::Web(query.into()) };
     let answer = calc::eval(query).map(|v| Found { name: format!("= {}", calc::shown(v)), detail: k!("Copy").into(), target: Target::Answer(calc::shown(v)) });
-    answer.into_iter().chain(all.into_iter().map(|(_, f)| f).take(MOST)).chain([web]).collect()
+    let money = rates::answer(query);
+    let strip = if cfg!(test) { Vec::new() } else { strip::found(query) };
+    let first = answer.into_iter().chain(money).chain(strip);
+    first.chain(all.into_iter().map(|(_, f)| f).take(MOST)).chain([web]).collect()
 }
 
 /// `found` with each app's open windows below it.

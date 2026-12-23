@@ -790,3 +790,5 @@ Names over the apps	Noms au-dessus des apps
 The app's name while the pointer rests on its icon	Le nom de l'app tant que le pointeur reste sur son icône
 Bounce when an app opens	Rebondir à l'ouverture d'une app
 Its icon hops until its window is there	Son icône sautille jusqu'à ce que la fenêtre apparaisse
+Dark mode	Mode sombre
+Keep awake	Rester éveillé

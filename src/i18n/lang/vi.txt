@@ -790,3 +790,5 @@ Names over the apps	Tên trên ứng dụng
 The app's name while the pointer rests on its icon	Tên ứng dụng khi con trỏ dừng trên biểu tượng
 Bounce when an app opens	Nảy khi mở ứng dụng
 Its icon hops until its window is there	Biểu tượng nảy cho đến khi cửa sổ hiện ra
+Dark mode	Chế độ tối
+Keep awake	Giữ máy thức

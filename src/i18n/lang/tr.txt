@@ -790,3 +790,5 @@ Names over the apps	Uygulamaların üstünde adlar
 The app's name while the pointer rests on its icon	İşaretçi simgede dururken uygulamanın adı
 Bounce when an app opens	Uygulama açılırken zıpla
 Its icon hops until its window is there	Pencere gelene kadar simgesi zıplar
+Dark mode	Koyu mod
+Keep awake	Uyanık tut

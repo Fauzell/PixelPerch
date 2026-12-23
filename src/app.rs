@@ -252,6 +252,9 @@ pub struct App {
     stood_in: bool,
     tray: Tray,
     taskbar_created: u32,
+    /// "PixelPerch.Search", posted by the owner's JalurAtas strip when its
+    /// magnifier is clicked: the same as the search key.
+    search_asked: u32,
     /// Single-instance mutex; released early on Restart.
     mutex: HANDLE,
 }
@@ -524,6 +527,7 @@ impl App {
         });
         let tray = Tray::add(hwnd, tray_visible(&cfg));
         let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+        let search_asked = unsafe { RegisterWindowMessageW(w!("PixelPerch.Search")) };
         crate::calendar::feeds::set_notes(cfg.calendar.notes);
         crate::music::session::set_player(&cfg.music.player);
         let panels = arrange_panels(&panel_ids(&cfg), Vec::new(), &tx);
@@ -598,6 +602,7 @@ impl App {
             stood_in: false,
             tray,
             taskbar_created,
+            search_asked,
             mutex,
         };
         app.resize_content()?;
@@ -2773,6 +2778,12 @@ impl App {
                 self.refresh_monitor();
                 self.on_foreground();
                 taskbar::on_displays_changed();
+                Some(LRESULT(0))
+            }
+            m if m == self.search_asked && m != 0 => {
+                if self.picker.is_none() {
+                    self.toggle_search();
+                }
                 Some(LRESULT(0))
             }
             m if m == self.taskbar_created && m != 0 => {

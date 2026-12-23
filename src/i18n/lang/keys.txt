@@ -128,6 +128,7 @@ Ctrl+Shift+Space
 Ctrl+Space
 DISK
 Daily
+Dark mode
 Data & about
 Data folder
 Data usage
@@ -255,6 +256,7 @@ Its icon hops until its window is there
 Its level; a click opens the volume, the wheel over it turns it
 Its settings and history are gone too.
 Its settings are kept for the next time.
+Keep awake
 Keep on the shelf
 Keep password copies
 Keep pill

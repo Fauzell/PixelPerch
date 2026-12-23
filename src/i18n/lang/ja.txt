@@ -790,3 +790,5 @@ Names over the apps	アプリの上に名前
 The app's name while the pointer rests on its icon	ポインターがアイコンの上で止まっている間、アプリ名を表示します
 Bounce when an app opens	アプリを開くときに弾む
 Its icon hops until its window is there	ウィンドウが現れるまでアイコンが弾みます
+Dark mode	ダークモード
+Keep awake	スリープしない

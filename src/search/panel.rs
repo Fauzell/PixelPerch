@@ -58,6 +58,8 @@ const GLYPH_FOLDER: char = '\u{E838}';
 const GLYPH_SUM: char = '\u{E8EF}';
 const GLYPH_WINDOW: char = '\u{E737}';
 const GLYPH_NEW: char = '\u{E710}';
+const GLYPH_TIMER: char = '\u{E916}';
+const GLYPH_CONTROL: char = '\u{E945}';
 /// An app's windows stand in from it.
 const WINDOW_IN: f32 = 28.0;
 
@@ -167,7 +169,7 @@ fn icon_of(t: &Target) -> Option<String> {
     match t {
         Target::App(id) => Some(format!("shell:AppsFolder\\{id}")),
         Target::File(path) => Some(path.clone()),
-        Target::Page(_) | Target::Web(_) | Target::Answer(_) | Target::Window(_) => None,
+        Target::Page(_) | Target::Web(_) | Target::Answer(_) | Target::Window(_) | Target::Strip(_) => None,
     }
 }
 
@@ -179,6 +181,8 @@ fn glyph_of(t: &Target) -> char {
         Target::Web(_) => GLYPH_WEB,
         Target::Answer(_) => GLYPH_SUM,
         Target::Window(_) => GLYPH_WINDOW,
+        Target::Strip(text) if super::strip::is_timer(text) => GLYPH_TIMER,
+        Target::Strip(_) => GLYPH_CONTROL,
     }
 }
 
@@ -218,6 +222,7 @@ fn open(t: &Target, name: &str, new: bool, many: &[String]) -> bool {
         Target::File(path) => return pins::launch(path),
         Target::Page(address) => system::open(&pages::tool_path(address).unwrap_or_else(|| address.to_string())),
         Target::Web(words) => system::open(&format!("{WEB}{}", url_encode(words))),
+        Target::Strip(text) => super::strip::send(text),
         // Copied by `run`, which has the window the clipboard needs.
         Target::Answer(_) => return false,
     }
@@ -448,6 +453,7 @@ impl Panel for SearchPanel {
         self.many = ctx.cfg.search.new_window.clone();
         self.forget_windows();
         self.index.get_or_insert_with(|| Files::start(ctx.tx.clone()));
+        super::rates::warm();
         if !self.recent.is_loaded() {
             self.recent = Recent::load(data_dir().join("search.json"));
         }

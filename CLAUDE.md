@@ -302,6 +302,16 @@ copies ask the newest release for `update-arm64.json`.
   `popups/sources.rs`): its slider sets the volume with a GUID of its own as
   the event context, and the island shows no volume popup for that, as a
   Mac shows no HUD while its Control Center slider moves. Keys still pop it.
+- **Search does the strip's Spotlight too** (owner's fork): currencies
+  (`search/rates.rs`: ExchangeRate-API's list, asked for at most every 12
+  hours while Search opens, kept in `data\rates.json`; nothing typed leaves
+  the PC), file names matched anywhere for words of three letters or more
+  (`LIKE '%w%'` in `index.rs`, shorter words still from a word's start), and
+  timers and controls (`search/strip.rs`, `Target::Strip`): shown only while
+  a window titled "JalurAtas" exists, and sent to it as one `WM_COPYDATA`
+  (`dwData` 0x544D, UTF-16; controls start with "ctl "). The strip parses
+  the words. Its magnifier posts `PixelPerch.Search`, which acts as the
+  search key (`search_asked` in `app.rs`).
 - **Pins** are imported from Windows once, then kept in the config.
 - **Grouping** (`matches_pin`): when a pin and a window both name an app id, the
   id alone decides, as on Windows; else the program does. A browser's profiles

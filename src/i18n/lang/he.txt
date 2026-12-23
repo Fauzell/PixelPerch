@@ -791,3 +791,5 @@ Names over the apps	שמות מעל היישומים
 The app's name while the pointer rests on its icon	שם היישום כשהסמן נח על הסמל שלו
 Bounce when an app opens	קפיצה כשיישום נפתח
 Its icon hops until its window is there	הסמל קופץ עד שהחלון מופיע
+Dark mode	מצב כהה
+Keep awake	להישאר ער

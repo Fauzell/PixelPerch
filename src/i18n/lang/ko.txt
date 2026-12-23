@@ -790,3 +790,5 @@ Names over the apps	앱 위에 이름
 The app's name while the pointer rests on its icon	포인터가 아이콘 위에 머무는 동안 앱 이름을 표시합니다
 Bounce when an app opens	앱을 열 때 튀어오르기
 Its icon hops until its window is there	창이 나타날 때까지 아이콘이 통통 튑니다
+Dark mode	다크 모드
+Keep awake	절전 안 함

@@ -790,3 +790,5 @@ Names over the apps	Имена над приложениями
 The app's name while the pointer rests on its icon	Имя приложения, пока указатель стоит на значке
 Bounce when an app opens	Подпрыгивание при запуске
 Its icon hops until its window is there	Значок подпрыгивает, пока не появится окно
+Dark mode	Тёмная тема
+Keep awake	Не засыпать

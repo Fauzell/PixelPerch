@@ -51,10 +51,16 @@ fn question(query: &str) -> Option<String> {
     if words.iter().map(|w| w.chars().count()).max()? < 2 {
         return None;
     }
-    let all = words.iter().map(|w| format!("\"{w}*\"")).collect::<Vec<_>>().join(" AND ");
-    Some(format!(
-        "SELECT TOP {ROWS} System.ItemUrl FROM SystemIndex WHERE SCOPE='file:' AND CONTAINS(System.FileName,'{all}') ORDER BY System.DateModified DESC"
-    ))
+    // A word of three letters or more may stand anywhere in the name
+    // ("terima" finds "serah-terima.pdf"); shorter ones only at a word's
+    // start, or they would match nearly every file. `words` keeps letters
+    // and digits only, so nothing typed can be a quote or a wildcard.
+    let all = words
+        .iter()
+        .map(|w| if w.chars().count() >= 3 { format!("System.FileName LIKE '%{w}%'") } else { format!("CONTAINS(System.FileName,'\"{w}*\"')") })
+        .collect::<Vec<_>>()
+        .join(" AND ");
+    Some(format!("SELECT TOP {ROWS} System.ItemUrl FROM SystemIndex WHERE SCOPE='file:' AND {all} ORDER BY System.DateModified DESC"))
 }
 
 /// The file a `file:` URL from the index is, as "C:\folder\name".
@@ -252,7 +258,7 @@ mod tests {
         let q = question("a' OR 1=1 --\"*").unwrap_or_default();
         assert!(q.is_empty() || !q.contains("1=1"));
         let q = question("o'neil \"x\" report%").unwrap();
-        assert!(q.contains("CONTAINS(System.FileName,'\"o*\" AND \"neil*\" AND \"x*\" AND \"report*\"')"));
+        assert!(q.contains("CONTAINS(System.FileName,'\"o*\"') AND System.FileName LIKE '%neil%' AND CONTAINS(System.FileName,'\"x*\"') AND System.FileName LIKE '%report%'"), "{q}");
     }
 
     #[test]

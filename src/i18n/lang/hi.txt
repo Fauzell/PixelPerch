@@ -790,3 +790,5 @@ Names over the apps	ऐप्स के ऊपर नाम
 The app's name while the pointer rests on its icon	पॉइंटर आइकन पर रुकने पर ऐप का नाम
 Bounce when an app opens	ऐप खुलने पर उछाल
 Its icon hops until its window is there	विंडो आने तक उसका आइकन उछलता है
+Dark mode	डार्क मोड
+Keep awake	जागृत रखें
