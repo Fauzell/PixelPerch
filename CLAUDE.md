@@ -343,6 +343,18 @@ copies ask the newest release for `update-arm64.json`.
   memory of the owner (`%LOCALAPPDATA%\hermes\memories`, skill
   `pribadi/konteks-pemilik`, the owner's Claude Code sessions imported
   with secrets masked) is outside this repo.
+- **Smarter Search** (owner's fork): `search/uses.rs` keeps in
+  `search-uses.json` how often and how lately each result was opened and
+  what was typed before it; `rank_using` takes that off the score
+  (`Uses::bonus`, the same words picked before count most) and files opened
+  before join the files when their name fits, typos included. With no file
+  by the name typed, `index.rs` asks again by three-letter pieces of the
+  longest word (`loose_question`) and keeps names a typo away
+  (`near_names`). After the names it asks for files with the words inside
+  (`inside_question`, `News::Inside`, "Text inside" rows), unless more was
+  typed meanwhile. Texts of the clipboard tab's `history.json` (never
+  private ones) show as `Target::Clip` rows from three letters; Enter copies.
+  None of these rows go to Hermes (`worth_naming`).
 - **Hermes in the Search tab** (owner's fork): with Hermes installed,
   `SearchPanel::with_talk` holds the AI tab's `CommandPanel` (`in_search`,
   a back chevron) and `panel_ids` drops the AI tab (`without_ai_in_search`;

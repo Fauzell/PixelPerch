@@ -10,7 +10,8 @@ use super::index::Files;
 use super::recent::Recent;
 use super::shell::{Shell, show_in_folder};
 use super::running::{Open, Opening, app_keys, launch_in_background, opening, windows_of};
-use super::{AppItem, Found, News, Target, pages, rank, with_windows};
+use super::uses::Uses;
+use super::{AppItem, Extra, Found, News, Target, pages, rank_using, score, split_path, with_windows};
 use crate::clipboard::watch::{Payload, read_text, write};
 use crate::config::{Rgba, data_dir};
 use crate::controls::system;
@@ -63,6 +64,7 @@ const GLYPH_NEW: char = '\u{E710}';
 const GLYPH_TIMER: char = '\u{E916}';
 const GLYPH_CONTROL: char = '\u{E945}';
 const GLYPH_ASK: char = '\u{E99A}';
+const GLYPH_CLIP: char = '\u{E77F}';
 /// An app's windows stand in from it.
 const WINDOW_IN: f32 = 28.0;
 
@@ -116,7 +118,30 @@ pub struct SearchPanel {
     talking: bool,
     /// Esc went back from the talk: its character isn't for the field.
     esc_taken: bool,
+    /// Files with what is typed inside, for question `asked` (owner's fork).
+    inside: Vec<String>,
+    /// Texts copied lately, newest first, and when that history was read.
+    clips: Vec<String>,
+    clips_read: Option<std::time::SystemTime>,
+    /// What was opened, how often, and after which words.
+    uses: Uses,
 }
+
+/// Texts copied lately, from the clipboard tab's history: never those kept
+/// private (owner's fork).
+fn copied_texts(json: &[u8]) -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct Item {
+        text: Option<String>,
+        #[serde(default)]
+        private: bool,
+    }
+    let items: Vec<Item> = serde_json::from_slice(json).unwrap_or_default();
+    items.into_iter().filter(|i| !i.private).filter_map(|i| i.text).filter(|t| !t.trim().is_empty()).take(MOST_CLIPS_READ).collect()
+}
+
+/// Texts of the clipboard history looked through at most.
+const MOST_CLIPS_READ: usize = 300;
 
 fn faint(c: Rgba, a: u8) -> Rgba {
     Rgba(c.0, c.1, c.2, a)
@@ -178,7 +203,7 @@ fn icon_of(t: &Target) -> Option<String> {
     match t {
         Target::App(id) => Some(format!("shell:AppsFolder\\{id}")),
         Target::File(path) => Some(path.clone()),
-        Target::Page(_) | Target::Web(_) | Target::Answer(_) | Target::Window(_) | Target::Strip(_) | Target::Ask(_) => None,
+        Target::Page(_) | Target::Web(_) | Target::Answer(_) | Target::Window(_) | Target::Strip(_) | Target::Ask(_) | Target::Clip(_) => None,
     }
 }
 
@@ -193,6 +218,7 @@ pub(crate) fn glyph_of(t: &Target) -> char {
         Target::Strip(text) if super::strip::is_timer(text) => GLYPH_TIMER,
         Target::Strip(_) => GLYPH_CONTROL,
         Target::Ask(_) => GLYPH_ASK,
+        Target::Clip(_) => GLYPH_CLIP,
     }
 }
 
@@ -234,7 +260,7 @@ fn open(t: &Target, name: &str, new: bool, many: &[String]) -> bool {
         Target::Web(words) => system::open(&format!("{WEB}{}", url_encode(words))),
         Target::Strip(text) => super::strip::send(text),
         // Copied by `run`, which has the window the clipboard needs; asked by `run`.
-        Target::Answer(_) | Target::Ask(_) => return false,
+        Target::Answer(_) | Target::Ask(_) | Target::Clip(_) => return false,
     }
     true
 }
@@ -310,6 +336,7 @@ impl SearchPanel {
         if let Some(i) = &self.index {
             i.ask(self.asked, &self.field.text);
         }
+        self.inside.clear();
         // Until the new files are there, the old ones that still fit stay.
         let text = self.field.text.clone();
         self.files.retain(|p| super::score(super::split_path(p).0, &text).is_some());
@@ -322,12 +349,33 @@ impl SearchPanel {
         self.failed = false;
         // The same result stays selected when better ones come in above it.
         let was = self.found.get(self.selected).filter(|_| self.selected > 0).cloned();
-        self.found = if self.shows_recent() { self.recent.list().to_vec() } else { self.with_ask(with_windows(rank(&self.apps, &self.files, &self.field.text), &self.windows)) };
+        self.found = if self.shows_recent() { self.recent.list().to_vec() } else { self.with_ask(with_windows(self.ranked(), &self.windows)) };
         self.selected = was.and_then(|w| self.found.iter().position(|f| *f == w)).unwrap_or(0);
         // Draw brings the selected one into view.
         self.seen = usize::MAX;
         self.want_windows();
         self.want_icons();
+    }
+
+    /// The results for what is typed, with files opened before that fit it
+    /// (also by a typo) and what else is known.
+    fn ranked(&self) -> Vec<Found> {
+        let text = &self.field.text;
+        let mut files = self.files.clone();
+        let used = self.uses.files().into_iter().filter(|f| !files.iter().any(|g| g.eq_ignore_ascii_case(f)) && score(split_path(f).0, text).is_some());
+        files.extend(used.filter(|f| std::path::Path::new(f).exists()).collect::<Vec<_>>());
+        rank_using(&self.apps, &files, text, &Extra { inside: &self.inside, clips: &self.clips, uses: Some(&self.uses) })
+    }
+
+    /// Reads the clipboard history again when it changed since.
+    fn read_clips(&mut self) {
+        let file = data_dir().join("clipboard").join("history.json");
+        let changed = std::fs::metadata(&file).and_then(|m| m.modified()).ok();
+        if changed.is_none() || changed == self.clips_read {
+            return;
+        }
+        self.clips_read = changed;
+        self.clips = crate::kept::read(&file).map(|b| copied_texts(&b)).unwrap_or_default();
     }
 
     /// The same, for results that come in late (files, windows): the
@@ -392,7 +440,7 @@ impl SearchPanel {
                 show_in_folder(path);
                 true
             }
-            Target::Answer(answer) => copy_answer(answer, ctx.hwnd),
+            Target::Answer(answer) | Target::Clip(answer) => copy_answer(answer, ctx.hwnd),
             Target::Ask(words) => {
                 self.ask(words, ctx);
                 return;
@@ -405,6 +453,7 @@ impl SearchPanel {
             // A window is gone by the next time: its app is kept.
             if let Some(kept) = self.found[..=i].iter().rev().find(|f| !matches!(f.target, Target::Window(_))) {
                 self.recent.add(kept);
+                self.uses.used(&kept.target, &self.field.text);
             }
             // The keyboard goes to what opens, not back to the window before.
             self.field.let_go();
@@ -532,6 +581,10 @@ impl Panel for SearchPanel {
         if !self.recent.is_loaded() {
             self.recent = Recent::load(data_dir().join("search.json"));
         }
+        if !self.uses.is_loaded() {
+            self.uses = Uses::load(data_dir().join("search-uses.json"));
+        }
+        self.read_clips();
         self.refresh();
         if self.talking
             && let Some(t) = self.talk.as_mut()
@@ -790,6 +843,13 @@ impl Panel for SearchPanel {
                 self.files = paths.clone().unwrap_or_default();
                 self.refresh_late();
             }
+            News::Inside { asked, paths } => {
+                if *asked != self.asked {
+                    return false;
+                }
+                self.inside = paths.clone();
+                self.refresh_late();
+            }
             News::Windows(list) => {
                 // Ones asked for before Search closed are out of date.
                 self.windows.extend(list.iter().filter(|(id, _)| self.windows_asked.contains(id)).cloned());
@@ -870,6 +930,15 @@ mod tests {
     }
 
     #[test]
+    fn copied_texts_kept_private_are_never_searched() {
+        let json = br#"[{"id":1,"kind":"Text","text":"hunter2","files":[],"image_file":null,"pinned":false,"at_ms":0,"private":true},
+            {"id":2,"kind":"Text","text":"resi 123","files":[],"image_file":null,"pinned":false,"at_ms":0},
+            {"id":3,"kind":"Image","text":null,"files":[],"image_file":"a.png","pinned":false,"at_ms":0}]"#;
+        assert_eq!(copied_texts(json), ["resi 123"]);
+        assert!(copied_texts(b"{broken").is_empty());
+    }
+
+    #[test]
     fn what_was_opened_shows_until_something_is_typed() {
         let mut s = opened(&["b.txt", "a.txt"]);
         assert_eq!(s.found.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["b.txt", "a.txt"]);
@@ -943,6 +1012,18 @@ mod tests {
     #[ignore = "a picture for the README"]
     fn picture_search() {
         let mut s = opened(&["Holiday plan.docx", "Budget.xlsx", "Photos", "Evening.mp3", "Notes.txt", "Invoice.pdf", "Report.docx", "Slides.pptx"]);
+        crate::ui::painter::shot::tab(PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture of files with the words inside and copied texts"]
+    fn picture_search_smart() {
+        let mut s = SearchPanel::new();
+        s.field = Field::typed("resi jne");
+        s.files = vec![r"D:\Toko\Resi JNE Desember.xlsx".into()];
+        s.inside = vec![r"D:\Toko\Catatan kirim.txt".into()];
+        s.clips = vec!["Nomor resi JNE 0123 4567 8890\nkirim besok pagi".into()];
+        s.refresh();
         crate::ui::painter::shot::tab(PanelId::Search, |p, area, hits| s.draw(p, area, hits));
     }
 

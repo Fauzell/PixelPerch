@@ -10,13 +10,15 @@ use windows::Win32::System::Search::{
 };
 use windows::core::{GUID, HSTRING, IUnknown, Interface, Result, w};
 
-use super::{News, split_path, typed_path};
+use super::{News, score, split_path, typed_path};
 use crate::events::{AppEvent, EventSender};
 use crate::log;
 use crate::ui::field::MAX_TEXT;
 
 /// Rows looked through at most, and files kept.
 const ROWS: usize = 800;
+/// The same for files with the words inside.
+const INSIDE_ROWS: usize = 30;
 const KEEP: usize = 40;
 const BATCH: usize = 64;
 /// A path's room in a row, in UTF-16 units.
@@ -61,6 +63,44 @@ fn question(query: &str) -> Option<String> {
         .collect::<Vec<_>>()
         .join(" AND ");
     Some(format!("SELECT TOP {ROWS} System.ItemUrl FROM SystemIndex WHERE SCOPE='file:' AND {all} ORDER BY System.DateModified DESC"))
+}
+
+/// A looser question for when nothing has the name as typed: names with
+/// any three letters in a row of the longest word, newest first. What comes
+/// back is kept only when it is that word give or take a typo ("laporna"
+/// for "laporan"; owner's fork).
+fn loose_question(query: &str) -> Option<String> {
+    let query: String = query.chars().take(MAX_TEXT).collect();
+    let longest = words(&query).into_iter().max_by_key(|w| w.chars().count())?;
+    let letters: Vec<char> = longest.chars().collect();
+    if letters.len() < 5 {
+        return None;
+    }
+    let mut parts: Vec<String> = letters.windows(3).map(|w| w.iter().collect()).collect();
+    parts.dedup();
+    let any = parts.iter().take(10).map(|p| format!("System.FileName LIKE '%{p}%'")).collect::<Vec<_>>().join(" OR ");
+    Some(format!("SELECT TOP {ROWS} System.ItemUrl FROM SystemIndex WHERE SCOPE='file:' AND ({any}) ORDER BY System.DateModified DESC"))
+}
+
+/// Of what the loose question found, the names that are what was typed give
+/// or take a typo.
+fn near_names(paths: Vec<String>, query: &str) -> Vec<String> {
+    paths.into_iter().filter(|p| score(split_path(p).0, query).is_some()).take(KEEP).collect()
+}
+
+/// The question for files with the words inside, the best first: words of
+/// three letters or more, each at the start of a word in the text (owner's fork).
+fn inside_question(query: &str) -> Option<String> {
+    if typed_path(query).is_some() {
+        return None;
+    }
+    let query: String = query.chars().take(MAX_TEXT).collect();
+    let words: Vec<String> = words(&query).into_iter().filter(|w| w.chars().count() >= 3).take(6).collect();
+    if words.iter().map(|w| w.chars().count()).sum::<usize>() < 4 {
+        return None;
+    }
+    let all = words.iter().map(|w| format!("\"{w}*\"")).collect::<Vec<_>>().join(" AND ");
+    Some(format!("SELECT TOP {INSIDE_ROWS} System.ItemUrl FROM SystemIndex WHERE SCOPE='file:' AND CONTAINS(System.Search.Contents,'{all}') ORDER BY System.Search.Rank DESC"))
 }
 
 /// The file a `file:` URL from the index is, as "C:\folder\name".
@@ -113,7 +153,7 @@ impl Index {
         }
     }
 
-    fn paths(&self, sql: &str) -> Result<Vec<String>> {
+    fn paths(&self, sql: &str, keep: usize) -> Result<Vec<String>> {
         unsafe {
             let command: ICommandText = self.0.CreateCommand(None, &ICommandText::IID)?.cast()?;
             command.SetCommandText(&DEFAULT_DIALECT, &HSTRING::from(sql))?;
@@ -134,17 +174,17 @@ impl Index {
             };
             let mut h = HACCESSOR::default();
             accessor.CreateAccessor(DBACCESSOR_ROWDATA.0 as u32, 1, &bind, size_of::<Row>(), &mut h, None)?;
-            let found = read_rows(&rows, h);
+            let found = read_rows(&rows, h, keep);
             let _ = accessor.ReleaseAccessor(h, None);
             found
         }
     }
 }
 
-unsafe fn read_rows(rows: &IRowset, accessor: HACCESSOR) -> Result<Vec<String>> {
+unsafe fn read_rows(rows: &IRowset, accessor: HACCESSOR, keep: usize) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let mut row = Box::new(Row { status: 0, path: [0; PATH_UNITS] });
-    while out.len() < KEEP {
+    while out.len() < keep {
         let (mut got, mut list) = (0usize, std::ptr::null_mut::<usize>());
         let end = unsafe { (Interface::vtable(rows).GetNextRows)(Interface::as_raw(rows), 0, 0, BATCH as isize, &mut got, &mut list) };
         end.ok()?;
@@ -157,7 +197,7 @@ unsafe fn read_rows(rows: &IRowset, accessor: HACCESSOR) -> Result<Vec<String>> 
                     let n = row.path.iter().position(|c| *c == 0).unwrap_or(PATH_UNITS);
                     let url = String::from_utf16_lossy(&row.path[..n]);
                     if let Some(path) = path_of(&url).filter(|p| worth_showing(p))
-                        && out.len() < KEEP
+                        && out.len() < keep
                     {
                         out.push(path);
                     }
@@ -207,28 +247,53 @@ fn run(asked: &Receiver<(u64, String)>, tx: &EventSender) {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
     let mut index: Option<Index> = None;
-    while let Ok(first) = asked.recv() {
+    let mut next = None;
+    loop {
+        let Some(first) = next.take().or_else(|| asked.recv().ok()) else { return };
         let (number, query) = asked.try_iter().last().unwrap_or(first);
+        let failed = |e: &windows::core::Error| log::debug(&format!("file search failed: {e}"));
         let paths = match (at_path(&query), question(&query)) {
             (Some(there), _) => Some(there),
             (None, None) => Some(Vec::new()),
-            (None, Some(sql)) => look(&mut index, &sql).inspect_err(|e| log::debug(&format!("file search failed: {e}"))).ok(),
+            (None, Some(sql)) => look(&mut index, &sql).inspect_err(failed).ok().map(|found| {
+                // Nothing by that name: perhaps it was typed with a typo.
+                match loose_question(&query).filter(|_| found.is_empty()) {
+                    Some(loose) => look_for(&mut index, &loose, ROWS).map(|more| near_names(more, &query)).unwrap_or_default(),
+                    None => found,
+                }
+            }),
         };
+        let can_look_inside = paths.is_some();
         tx.send(AppEvent::Search(News::Files { asked: number, paths }));
+        // Then what has the words inside, unless more was typed meanwhile:
+        // that takes longer, and names come first.
+        next = asked.try_iter().last();
+        if next.is_none()
+            && can_look_inside
+            && let Some(sql) = inside_question(&query)
+            && let Ok(paths) = look(&mut index, &sql).inspect_err(failed)
+        {
+            tx.send(AppEvent::Search(News::Inside { asked: number, paths }));
+        }
     }
 }
 
 /// Asks once more with a new connection when the old one is broken (the
 /// search service was restarted).
 fn look(index: &mut Option<Index>, sql: &str) -> Result<Vec<String>> {
+    look_for(index, sql, KEEP)
+}
+
+/// The same, keeping up to `keep` files.
+fn look_for(index: &mut Option<Index>, sql: &str, keep: usize) -> Result<Vec<String>> {
     if let Some(i) = index {
-        if let Ok(found) = i.paths(sql) {
+        if let Ok(found) = i.paths(sql, keep) {
             return Ok(found);
         }
     }
     *index = None;
     let fresh = Index::open()?;
-    let found = fresh.paths(sql)?;
+    let found = fresh.paths(sql, keep)?;
     *index = Some(fresh);
     Ok(found)
 }
@@ -236,6 +301,24 @@ fn look(index: &mut Option<Index>, sql: &str) -> Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typo_asks_again_by_three_letters_and_keeps_near_names() {
+        let sql = loose_question("lapran keuangan'; DROP").unwrap();
+        assert!(sql.contains("LIKE '%keu%'") && sql.contains(" OR "), "{sql}");
+        assert!(!sql.to_lowercase().contains("drop") && sql.matches('\'').count() % 2 == 0, "nothing typed gets in: {sql}");
+        assert_eq!(loose_question("note"), None, "too short to guess");
+        let found = near_names(vec![r"C:\d\Laporan Keuangan.xlsx".into(), r"C:\d\Kuitansi.pdf".into()], "laporna keuangan");
+        assert_eq!(found, [r"C:\d\Laporan Keuangan.xlsx"]);
+    }
+
+    #[test]
+    fn the_words_inside_are_asked_for_whole_and_safely() {
+        let sql = inside_question("resi \"JNE\" kirim*").unwrap();
+        assert!(sql.contains(r#"CONTAINS(System.Search.Contents,'"resi*" AND "jne*" AND "kirim*"')"#), "{sql}");
+        assert_eq!(inside_question("ab"), None);
+        assert_eq!(inside_question(r"C:\Users"), None, "a path is no words");
+    }
 
     #[test]
     fn a_typed_path_is_found_only_when_something_is_there() {
@@ -313,6 +396,13 @@ mod tests {
             let t = std::time::Instant::now();
             let found = look(&mut index, &question(q).unwrap()).expect("index");
             println!("{q}: {} files in {} ms", found.len(), t.elapsed().as_millis());
+        }
+        for q in ["laporna", "dokumen", "invoice"] {
+            let t = std::time::Instant::now();
+            let loose = look_for(&mut index, &loose_question(q).unwrap(), ROWS).expect("loose");
+            let near = near_names(loose.clone(), q);
+            let inside = look(&mut index, &inside_question(q).unwrap()).expect("inside");
+            println!("{q}: loose {} near {} inside {} in {} ms", loose.len(), near.len(), inside.len(), t.elapsed().as_millis());
         }
     }
 }

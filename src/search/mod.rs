@@ -11,6 +11,7 @@ pub mod recent;
 pub mod running;
 pub mod shell;
 pub mod strip;
+pub mod uses;
 
 use std::collections::HashMap;
 
@@ -42,6 +43,8 @@ pub enum Target {
     Strip(String),
     /// Words to ask Hermes Agent about (owner's fork).
     Ask(String),
+    /// A text copied before, to copy again (owner's fork).
+    Clip(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -81,6 +84,8 @@ pub enum News {
     /// Paths for question number `asked`, newest first; `None` when Windows'
     /// search can't be asked.
     Files { asked: u64, paths: Option<Vec<String>> },
+    /// Paths of files with the words inside, the best first (owner's fork).
+    Inside { asked: u64, paths: Vec<String> },
     /// The open windows of apps, by app id.
     Windows(Vec<(String, running::Open)>),
     /// An icon's pixels (premultiplied BGRA), by what it belongs to.
@@ -94,6 +99,15 @@ const PAGE_AFTER: u32 = 2;
 const FILE_AFTER: u32 = 4;
 /// Files of one name shown at most.
 const SAME_NAME: usize = 2;
+/// Where files with the words inside, and texts copied before, stand: after
+/// the names that fit, before typos (owner's fork).
+const INSIDE: u32 = 45;
+const CLIP: u32 = 48;
+/// Rows of each shown at most.
+const MOST_INSIDE: usize = 5;
+const MOST_CLIPS: usize = 3;
+/// A copied text is looked through from this many letters typed.
+const CLIP_FROM: usize = 3;
 
 /// How well `name` answers `query`, lower being better; `None`: not at all.
 pub fn score(name: &str, query: &str) -> Option<u32> {
@@ -364,7 +378,34 @@ pub fn rank(apps: &[AppItem], files: &[String], query: &str) -> Vec<Found> {
     rank_in(apps, files, query, crate::i18n::current())
 }
 
+/// What else Search knows besides apps and file names (owner's fork).
+#[derive(Default)]
+pub struct Extra<'a> {
+    /// Files with the words inside, the best first.
+    pub inside: &'a [String],
+    /// Texts copied lately, the newest first.
+    pub clips: &'a [String],
+    /// What was opened before, and after which words.
+    pub uses: Option<&'a uses::Uses>,
+}
+
+/// The same, with what else is known.
+pub fn rank_using(apps: &[AppItem], files: &[String], query: &str, extra: &Extra) -> Vec<Found> {
+    rank_with(apps, files, query, crate::i18n::current(), extra)
+}
+
 fn rank_in(apps: &[AppItem], files: &[String], query: &str, lang: Lang) -> Vec<Found> {
+    rank_with(apps, files, query, lang, &Extra::default())
+}
+
+/// A line of a copied text with the words in it, short.
+fn clip_line(text: &str, first: &str) -> String {
+    let line = text.lines().find(|l| l.to_lowercase().contains(first)).unwrap_or(text);
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() > 70 { format!("{}…", line.chars().take(69).collect::<String>()) } else { line }
+}
+
+fn rank_with(apps: &[AppItem], files: &[String], query: &str, lang: Lang, extra: &Extra) -> Vec<Found> {
     let query = query.trim();
     if query.is_empty() {
         return Vec::new();
@@ -403,7 +444,31 @@ fn rank_in(apps: &[AppItem], files: &[String], query: &str, lang: Lang) -> Vec<F
         let s = score(name, query).unwrap_or(40).max(10);
         (*times <= SAME_NAME).then(|| (s + FILE_AFTER, Found { name: name.into(), detail: short_folder(dir), target: Target::File(path.clone()) }))
     });
-    let mut all: Vec<(u32, Found)> = of_apps.chain(of_pages).chain(of_tools).chain(of_files).collect();
+    let named: Vec<String> = files.iter().map(|f| f.to_lowercase()).collect();
+    let of_inside = extra.inside.iter().filter(|p| !named.contains(&p.to_lowercase())).take(MOST_INSIDE).map(|path| {
+        let (name, dir) = split_path(path);
+        (INSIDE + FILE_AFTER, Found { name: name.into(), detail: format!("Text inside · {}", short_folder(dir)), target: Target::File(path.clone()) })
+    });
+    let asked: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
+    let clips_wanted = query.chars().count() >= CLIP_FROM;
+    let of_clips = extra
+        .clips
+        .iter()
+        .filter(|_| clips_wanted)
+        .filter(|t| {
+            let t = t.to_lowercase();
+            asked.iter().all(|w| t.contains(w.as_str()))
+        })
+        .take(MOST_CLIPS)
+        .map(|t| (CLIP, Found { name: clip_line(t, &asked[0]), detail: k!("Clipboard").into(), target: Target::Clip(t.clone()) }));
+    let mut all: Vec<(i64, Found)> = of_apps
+        .chain(of_pages)
+        .chain(of_tools)
+        .chain(of_files)
+        .chain(of_inside)
+        .chain(of_clips)
+        .map(|(s, f)| (i64::from(s) - extra.uses.map_or(0, |u| i64::from(u.bonus(&f.target, query))), f))
+        .collect();
     // Equals keep their order (files: the newest first).
     all.sort_by_key(|(s, _)| *s);
     let web = Found { name: trf("Search the web for “{}”", &[&query]), detail: String::new(), target: Target::Web(query.into()) };
@@ -681,5 +746,38 @@ mod tests {
         assert_eq!(local_page(Lang::Tr, "koyu"), None);
         assert_eq!(local_page(Lang::Tr, "SAAT DİLİMİ"), Some("Date and time"));
         assert_eq!(local_page(Lang::Fr, "fond d'écran"), Some("Background"));
+    }
+
+    #[test]
+    fn what_was_picked_after_the_same_words_comes_first_next_time() {
+        let apps = [app("Chrome Remote Desktop"), app("Google Chrome")];
+        let first = |uses: Option<&uses::Uses>| rank_with(&apps, &[], "chr", Lang::En, &Extra { uses, ..Extra::default() })[0].name.clone();
+        assert_eq!(first(None), "Chrome Remote Desktop", "the name's start wins at first");
+        let mut u = uses::Uses::default();
+        u.used(&Target::App("id-Google Chrome".into()), "chr");
+        assert_eq!(first(Some(&u)), "Google Chrome");
+    }
+
+    #[test]
+    fn files_with_the_words_inside_come_after_names_and_not_twice() {
+        let files = [r"C:\d\kaigo notes.txt".to_string()];
+        let inside = [r"C:\d\kaigo notes.txt".to_string(), r"C:\d\week 3.docx".to_string()];
+        let r = rank_with(&[], &files, "kaigo", Lang::En, &Extra { inside: &inside, ..Extra::default() });
+        let names: Vec<&str> = r.iter().filter(|f| matches!(f.target, Target::File(_))).map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["kaigo notes.txt", "week 3.docx"]);
+        assert!(r[1].detail.starts_with("Text inside"));
+    }
+
+    #[test]
+    fn copied_texts_with_every_word_are_found_from_three_letters() {
+        let clips = ["Nomor resi JNE 123456\nkirim besok".to_string(), "resi lain".to_string(), "nothing".to_string()];
+        let found = |q: &str| -> Vec<Found> { rank_with(&[], &[], q, Lang::En, &Extra { clips: &clips, ..Extra::default() }).into_iter().filter(|f| matches!(f.target, Target::Clip(_))).collect() };
+        assert_eq!(found("resi").len(), 2);
+        let jne = found("jne resi");
+        assert_eq!(jne.len(), 1);
+        assert_eq!(jne[0].name, "Nomor resi JNE 123456", "the line with the words");
+        assert_eq!(jne[0].target, Target::Clip(clips[0].clone()), "copies all of it");
+        assert!(found("re").is_empty(), "too little typed");
+        assert_eq!(clip_line(&"x".repeat(100), "x").chars().count(), 70);
     }
 }
