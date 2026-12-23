@@ -313,7 +313,8 @@ copies ask the newest release for `update-arm64.json`.
   the words. Its magnifier posts `PixelPerch.Search`, which acts as the
   search key (`search_asked` in `app.rs`).
 - **The quiet island** (`[island] idle = "quiet"`, owner's fork): the
-  clock's small size, black and empty (`quiet_dark`, `dark_of` in `app.rs`)
+  clock's small size, dark grey (`QUIET_TINT`; black vanished into the
+  strip) and empty (`quiet_dark`, `dark_of` in `app.rs`)
   until a tab has a `countdown` or `strip_indicator`; then it takes the
   theme and shows that without the clock (`draw_quiet`), as the strip has
   the time. Its catch zone stays as wide as `collapsed_w` (`hot_zone`). The

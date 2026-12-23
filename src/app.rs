@@ -405,9 +405,13 @@ fn quiet_dark(idle: crate::config::Idle, size: SizeClass, says_something: bool) 
     idle == crate::config::Idle::Quiet && size == SizeClass::Idle && !says_something
 }
 
-/// `theme` as a plain black island, its words as they were.
+/// The quiet island's grey: a Mac's dark control colour. Pure black
+/// vanished into the near-black strip above it.
+const QUIET_TINT: crate::config::Rgba = crate::config::Rgba(0x2C, 0x2C, 0x2E, 0xFF);
+
+/// `theme` as a plain dark grey island, its words as they were.
 fn dark_of(theme: crate::config::Theme) -> crate::config::Theme {
-    crate::config::Theme { backdrop: crate::config::Backdrop::Solid, tint: crate::config::Rgba(0, 0, 0, 0xFF), tint2: None, ..theme }
+    crate::config::Theme { backdrop: crate::config::Backdrop::Solid, tint: QUIET_TINT, tint2: None, ..theme }
 }
 
 /// The closed island with nothing going on: the time, the day (or what is
