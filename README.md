@@ -332,6 +332,7 @@ files is sent.
 | LRCLIB | while music plays, with "Synced lyrics" on (off at first) | the song's title and artist |
 | Your calendar's service (Google Calendar, Outlook, Todoist) | every half hour, once you pasted its link in Settings, Calendar | a request for that calendar, by its link |
 | Google | only when you pick "Search the web for …" | the words you typed |
+| ExchangeRate-API (open.er-api.com) | when the Search tab opens, at most every 12 hours | a request for the day's rates; nothing you type |
 
 As with any website, these services see your internet address. The whole
 [privacy page](PRIVACY.md) is short, too.
