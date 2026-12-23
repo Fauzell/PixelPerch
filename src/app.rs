@@ -430,7 +430,7 @@ fn idle_fit_scaled(w: f32, tw: f32, dw: f32, mark: f32, gap: f32, pad: f32) -> (
 fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
     match id {
         PanelId::Music => Box::new(MusicPanel::new(tx.clone())),
-        PanelId::Ai => Box::new(crate::ai::panel::AiPanel::default()),
+        PanelId::Ai => Box::new(crate::ai::command_panel::CommandPanel::new(tx.clone())),
         PanelId::Calendar => Box::new(crate::calendar::panel::CalendarPanel::new(tx)),
         PanelId::Todo => Box::new(crate::todo::panel::TodoPanel::new()),
         PanelId::Notes => Box::new(crate::notes::panel::NotesPanel::new()),
@@ -1648,9 +1648,12 @@ impl App {
         taskbar::on_event(&e);
         // The Quick Controls tab shows these too.
         if matches!(e, AppEvent::Volume { .. } | AppEvent::MicMuted(_) | AppEvent::Brightness(_)) {
-            self.route_to_panels(&e);
-        }
-        match e {
+                    self.route_to_panels(&e);
+                }
+                if let AppEvent::AlarmFired { what, when } = &e {
+                    self.push_popup(PopupKind::Reminder { what: what.clone(), when: when.clone() });
+                }
+                match e {
             AppEvent::ConfigChanged => self.reload_config(),
             AppEvent::WorkArea => {
                 self.follow_work_area();
@@ -1734,7 +1737,9 @@ impl App {
             | AppEvent::ClipPicture { .. }
             | AppEvent::Notifications(_)
             | AppEvent::NotificationAccess(_)
-            | AppEvent::Controls(_) => self.route_to_panels(&e),
+                        | AppEvent::Controls(_)
+                        | AppEvent::AlarmFired { .. }
+                        | AppEvent::FindResults { .. } => self.route_to_panels(&e),
             AppEvent::Volume { .. }
             | AppEvent::MicMuted(_)
             | AppEvent::CapsLock(_)
