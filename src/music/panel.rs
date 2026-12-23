@@ -652,16 +652,16 @@ impl Panel for MusicPanel {
             });
         }
         let times = RectF { x: area.x, y: b.seek.y - 9.0, w: area.w, h: 18.0 };
-        let mono = TextStyle { size: 12.5, weight: 600, color: theme.subtext, mono: true, ..TextStyle::default() };
+        let times_st = TextStyle { size: 12.5, weight: 600, color: theme.subtext, ..TextStyle::default() };
         if duration > 0 {
             let shown_ms = (frac.clamp(0.0, 1.0) as f64 * duration as f64) as u64;
-            p.text(&fmt_time(shown_ms), times, &mono);
+            p.text(&fmt_time(shown_ms), times, &times_st);
             let rem = format!("\u{2212}{}", fmt_time(left_ms(duration, shown_ms)));
-            p.text(&rem, times, &TextStyle { align: Align::Right, ..mono });
+            p.text(&rem, times, &TextStyle { align: Align::Right, ..times_st });
         } else {
             let left = if pos > 0 { fmt_time(pos) } else { "--:--".into() };
-            p.text(&left, times, &mono);
-            p.text("--:--", times, &TextStyle { align: Align::Right, ..mono });
+            p.text(&left, times, &times_st);
+            p.text("--:--", times, &TextStyle { align: Align::Right, ..times_st });
             let hint = TextStyle { size: 11.5, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
             p.text(tr("Player doesn't report progress"), RectF { y: times.y + 16.0, ..times }, &hint);
         }

@@ -1245,6 +1245,19 @@ impl Host {
         self.redraw_all();
     }
 
+    /// Window `w` began to flash: its icon hops a few times, unless it is
+    /// in front or an icon is hopping already.
+    fn hop_for_attention(&mut self, w: isize) {
+        if !self.cfg.bounce || self.bounce.is_some() || self.tasks.active() == Some(w) || !crate::ui::hover::animations_on() {
+            return;
+        }
+        let Some((i, key)) = (0..self.bars.len()).find_map(|i| self.bar_groups(i).iter().find(|g| g.windows.contains(&w)).map(|g| (i, g.key.clone()))) else { return };
+        self.start_bounce(i, key);
+        if let Some(b) = self.bounce.as_mut() {
+            *b = bounce::Bounce::attention(b.key.clone());
+        }
+    }
+
     /// The hopping app and how high it is now (DIP).
     fn hop(&self) -> Option<(String, f32)> {
         let b = self.bounce.as_ref()?;
@@ -1334,6 +1347,7 @@ impl Host {
                 });
                 if began {
                     self.show_flash(w);
+                    self.hop_for_attention(w);
                 }
             }
             Some(ShellEvent::Language) => {

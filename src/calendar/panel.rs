@@ -113,6 +113,15 @@ pub struct CalendarPanel {
     popups: Vec<PopupKind>,
 }
 
+
+/// The hint whole when it fits, else only its part before the example
+/// ("Add a reminder"), so it is never cut off in the middle of a word.
+fn fitting_hint<'a>(p: &Painter, hint: &'a str, w: f32) -> &'a str {
+    if p.text_width(hint, &TextStyle { size: 12.5, ..TextStyle::default() }) <= w {
+        return hint;
+    }
+    hint.split([',', '\u{060C}', '\u{FF0C}', '\u{3001}']).next().unwrap_or(hint).trim_end()
+}
 impl CalendarPanel {
     /// Without reminders.
     fn bare() -> Self {
@@ -234,7 +243,8 @@ impl CalendarPanel {
         let theme = p.theme.clone();
         p.round_rect(r, r.h / 2.0, Rgba(theme.text.0, theme.text.1, theme.text.2, if self.field.active() { 0x2A } else { 0x17 }));
         p.icon(GLYPH_ADD, RectF { x: r.x + 10.0, w: 14.0, ..r }, 10.0, theme.accent);
-        self.field.draw(p, RectF { x: r.x + 31.0, w: r.w - 43.0, ..r }, tr("Add a reminder, e.g. Meeting 15:30"), 12.5);
+        let field = RectF { x: r.x + 31.0, w: r.w - 43.0, ..r };
+        self.field.draw(p, field, fitting_hint(p, tr("Add a reminder, e.g. Meeting 15:30"), field.w), 12.5);
         hits.push(HitRegion { rect: r, action: Action::Cal(CalAction::Write), drag: false });
     }
 

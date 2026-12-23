@@ -632,7 +632,7 @@ impl ControlsPanel {
         if has {
             draw_slider(p, bar, level, true, Slider::Brightness, true, hits);
             if bar.w < row.w {
-                let t = TextStyle { size: 12.0, color: theme.subtext, align: Align::Right, mono: true, ..TextStyle::default() };
+                let t = TextStyle { size: 12.0, color: theme.subtext, align: Align::Right, ..TextStyle::default() };
                 p.text(&percent(level), RectF { y: row.y - 6.0, h: row.h + 12.0, ..row }, &t);
             }
         } else {
@@ -718,7 +718,7 @@ impl ControlsPanel {
         let mut x = r.x + 4.0;
         if let Some((pct, charging)) = st.battery {
             p.icon(battery_glyph(pct, charging), RectF { x, w: 22.0, ..r }, 13.0, battery_color(charging, &theme));
-            let t = TextStyle { size: 12.0, weight: 600, color: theme.text, mono: true, ..TextStyle::default() };
+            let t = TextStyle { size: 12.0, weight: 600, color: theme.text, ..TextStyle::default() };
             p.text(&format!("{pct}%"), RectF { x: x + 26.0, w: 44.0, ..r }, &t);
             x += 74.0;
         }
@@ -1052,7 +1052,7 @@ fn heading(p: &mut Painter, card: RectF, icon: RectF, label: &str, value: Option
     let t = TextStyle { size: 12.5, weight: 700, color: theme.text, ..TextStyle::default() };
     p.text(label, row, &t);
     if let Some(v) = value {
-        let s = TextStyle { size: 12.0, color: theme.subtext, align: Align::Right, mono: true, ..TextStyle::default() };
+        let s = TextStyle { size: 12.0, color: theme.subtext, align: Align::Right, ..TextStyle::default() };
         p.text(v, row, &s);
     }
 }

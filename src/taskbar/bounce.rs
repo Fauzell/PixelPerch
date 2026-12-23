@@ -10,6 +10,8 @@ pub const HOP_MS: f32 = 620.0;
 pub const MAX_MS: f32 = 6000.0;
 /// How high it hops, in icons.
 pub const HEIGHT: f32 = 0.5;
+/// How many times an open app's icon hops when it asks for attention.
+pub const ATTENTION_HOPS: u32 = 3;
 
 /// The app whose icon hops, and since when.
 #[derive(Clone, Debug)]
@@ -23,6 +25,12 @@ pub struct Bounce {
 impl Bounce {
     pub fn new(key: String) -> Self {
         Self { key, since: Instant::now(), opened_ms: None }
+    }
+
+    /// An app already open asks for attention (its window flashes): its
+    /// icon hops `ATTENTION_HOPS` times, as a Mac's does for a message.
+    pub fn attention(key: String) -> Self {
+        Self { key, since: Instant::now(), opened_ms: Some((ATTENTION_HOPS - 1) as f32 * HOP_MS) }
     }
 
     /// How far it has come (ms, at `pace`: 2 is twice as quick).
@@ -70,6 +78,13 @@ mod tests {
         // The window came in the middle of the third hop.
         assert!(!done(HOP_MS * 2.9, Some(HOP_MS * 2.5)));
         assert!(done(HOP_MS * 3.0, Some(HOP_MS * 2.5)));
+    }
+
+    #[test]
+    fn asking_for_attention_hops_three_times() {
+        let b = Bounce::attention("app".into());
+        assert!(!done(HOP_MS * 2.9, b.opened_ms));
+        assert!(done(HOP_MS * 3.0, b.opened_ms));
     }
 
     #[test]

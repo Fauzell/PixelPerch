@@ -355,6 +355,15 @@ copies ask the newest release for `update-arm64.json`.
   typed meanwhile. Texts of the clipboard tab's `history.json` (never
   private ones) show as `Target::Clip` rows from three letters; Enter copies.
   None of these rows go to Hermes (`worth_naming`).
+- **Tray, Focus and peeking** (owner's fork): the tray menu starts with
+  the media keys and three ticks: Keep island open (`App::keep_open`,
+  blocks the collapse timer), and `[notifications] quiet` / `hide_content`
+  (no popups / popups name the app only, `notifications::panel::popup_for`).
+  JalurAtas' Fokus tile and strip moon flip the same `quiet` key. Hidden
+  for a fullscreen app, the island peeks out with the clock for `PEEK_MS`
+  on the hour and half hour (`TIMER_PEEK`, never over a game). A dock
+  icon whose window flashes hops `bounce::ATTENTION_HOPS` times.
+
 - **Hermes in the Search tab** (owner's fork): with Hermes installed,
   `SearchPanel::with_talk` holds the AI tab's `CommandPanel` (`in_search`,
   a back chevron) and `panel_ids` drops the AI tab (`without_ai_in_search`;

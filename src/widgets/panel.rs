@@ -334,7 +334,7 @@ impl WidgetsPanel {
         } else {
             let left = self.timer.left(now).unwrap_or(0);
             let size = if left > 3_600_000 { 16.0 } else { 20.0 } * k.max(0.75);
-            p.text(&left_text(left), face, &TextStyle { mono: true, ..mid(size, 600, theme.text) });
+            p.text(&left_text(left), face, &mid(size, 600, theme.text));
         }
         let y = inner.y + inner.h - TIMER_BUTTON;
         let b = |x: f32| RectF { x: x - TIMER_BUTTON / 2.0, y, w: TIMER_BUTTON, h: TIMER_BUTTON };
