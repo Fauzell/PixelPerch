@@ -40,6 +40,8 @@ pub enum Target {
     Window(isize),
     /// Words for the JalurAtas strip: a timer or one of its controls.
     Strip(String),
+    /// Words to ask Hermes Agent about (owner's fork).
+    Ask(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -110,12 +112,76 @@ pub fn score(name: &str, query: &str) -> Option<u32> {
     if asked.iter().all(|q| words.iter().any(|w| w.starts_with(q))) {
         return Some(20);
     }
+    // "power toys" for PowerToys: only the spaces differ.
+    let (whole, typed) = (compact(&name), compact(&query));
+    if typed.chars().count() > 2 && whole.starts_with(&typed) {
+        return Some(25);
+    }
     let initials: String = words.iter().filter_map(|w| w.chars().next()).collect();
     if query.chars().count() > 1 && initials.starts_with(&query) {
         return Some(30);
     }
     // One or two letters inside a word match nearly everything.
-    (query.chars().count() > 2 && asked.iter().all(|q| name.contains(q))).then_some(50)
+    if query.chars().count() > 2 && asked.iter().all(|q| name.contains(q)) {
+        return Some(50);
+    }
+    // A letter or two wrong, missing, extra or swapped ("powr toys",
+    // "potoshop"): last of all (owner's fork).
+    let near = near_start(&whole, &typed) || words.iter().any(|w| near_start(w, &typed));
+    near.then_some(TYPO)
+}
+
+/// A name's score, else what it is also called; a name typed with a typo
+/// only when nothing else fits.
+fn only_typo(named: Option<u32>, also: impl FnOnce() -> Option<u32>) -> Option<u32> {
+    match named {
+        Some(s) if s < TYPO => Some(s),
+        typo => also().or(typo),
+    }
+}
+
+/// How a name typed with a typo scores.
+const TYPO: u32 = 60;
+
+/// Letters and digits only.
+fn compact(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// Whether `name` starts with `typed` give or take a typo: one for up to
+/// seven letters, two from eight; nothing under five letters ("note" is
+/// one letter from "noti...").
+fn near_start(name: &str, typed: &str) -> bool {
+    let t: Vec<char> = typed.chars().collect();
+    if t.len() < 5 {
+        return false;
+    }
+    let most = if t.len() >= 8 { 2 } else { 1 };
+    let n: Vec<char> = name.chars().collect();
+    let shortest = t.len().saturating_sub(most).max(1);
+    (shortest..=(t.len() + most).min(n.len())).any(|len| typos(&n[..len], &t) <= most)
+}
+
+/// Letters to change, add, drop or swap to turn `a` into `b`.
+fn typos(a: &[char], b: &[char]) -> usize {
+    let (m, n) = (a.len(), b.len());
+    let mut d = vec![vec![0usize; n + 1]; m + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for j in 0..=n {
+        d[0][j] = j;
+    }
+    for i in 1..=m {
+        for j in 1..=n {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[m][n]
 }
 
 /// The same for an app: its name, or its program's name typed from the start
@@ -318,13 +384,12 @@ fn rank_in(apps: &[AppItem], files: &[String], query: &str, lang: Lang) -> Vec<F
         // Its name in the language shown, or in English.
         let named = score(tr(p.name), query).into_iter().chain(score(p.name, query)).min();
         let alias = if local == Some(p.name) { Some(5) } else { None };
-        let s = named.into_iter().chain(alias).min()
-            .or_else(|| p.also.split(',').filter_map(|w| score(w, query)).min().map(|s| s + 5))?;
+        let s = only_typo(named.into_iter().chain(alias).min(), || p.also.split(',').filter_map(|w| score(w, query)).min().map(|s| s + 5))?;
         Some((s + PAGE_AFTER, Found { name: p.name.into(), detail: k!("Settings").into(), target: Target::Page(p.address) }))
     });
     let of_tools = TOOLS.iter().filter_map(|p| {
         let named = score(tr(p.name), query).into_iter().chain(score(p.name, query)).min();
-        let s = named.or_else(|| p.also.split(',').filter_map(|w| score(w, query)).min().map(|s| s + 5))?;
+        let s = only_typo(named, || p.also.split(',').filter_map(|w| score(w, query)).min().map(|s| s + 5))?;
         // Looked for last: some are missing from some Windows.
         pages::tool_path(p.address)?;
         Some((s + PAGE_AFTER, Found { name: p.name.into(), detail: k!("Windows tool").into(), target: Target::Page(p.address) }))
@@ -370,6 +435,22 @@ mod tests {
 
     fn app(name: &str) -> AppItem {
         AppItem { name: name.into(), id: format!("id-{name}") }
+    }
+
+    #[test]
+    fn a_name_is_found_despite_spaces_and_typos() {
+        assert_eq!(score("PowerToys", "power toys"), Some(25));
+        assert_eq!(score("Notifications", "note"), None);
+        assert_eq!(score("PowerToys", "powr toys"), Some(60));
+        assert_eq!(score("PowerToys", "powertoy"), Some(10));
+        assert_eq!(score("Adobe Photoshop 2025", "potoshop"), Some(60));
+        assert_eq!(score("Visual Studio Code", "vsiual"), Some(60));
+        // Short words are typed too quickly to guess at, and far ones aren't near.
+        assert_eq!(score("Paint", "pnt"), None);
+        assert_eq!(score("PowerToys", "pwrtys"), None);
+        assert_eq!(score("Calculator", "notepad"), None);
+        // A typo never beats the real thing.
+        assert!(score("PowerToys", "powr toys") > score("PowerShell", "power"));
     }
 
     #[test]

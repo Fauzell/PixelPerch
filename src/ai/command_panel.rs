@@ -20,6 +20,7 @@ use crate::events::{AppEvent, EventSender};
 use crate::kept;
 use crate::layout::RectF;
 use crate::panels::{Ctx, Panel, PanelId};
+use crate::search::{AppItem, Found};
 use crate::ui::hit::{Action, HitRegion};
 use crate::ui::painter::{Align, Painter, TextStyle};
 use crate::ui::textbox::TextBox;
@@ -45,6 +46,7 @@ struct Bubble {
     fill: Option<Rgba>,
     style: TextStyle,
     file: Option<PathBuf>,
+    pick: Option<Found>,
 }
 
 fn now_ms() -> u128 {
@@ -70,6 +72,8 @@ enum Entry {
     File(PathBuf),
     /// Hermes Agent's answer, on as many lines as it takes.
     Answer(String),
+    /// Something Hermes named, to open with a click.
+    Pick(Found),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,6 +154,12 @@ pub struct CommandPanel {
     list_rect: RectF,
     over_list: bool,
     tx: EventSender,
+    /// In the Search tab, with a way back to its results.
+    back: bool,
+    /// The apps there are, to find what Hermes names.
+    apps: Vec<AppItem>,
+    /// What this PC found for the last question to Hermes.
+    named: Vec<Found>,
 }
 
 impl CommandPanel {
@@ -176,6 +186,9 @@ impl CommandPanel {
             },
             over_list: false,
             tx,
+            back: false,
+            apps: Vec::new(),
+            named: Vec::new(),
         };
         panel.load_alarm();
         panel
@@ -200,6 +213,28 @@ impl CommandPanel {
             }
             None => {}
         }
+    }
+
+    /// The talk as part of the Search tab, with a way back to its results.
+    pub fn in_search(mut self) -> Self {
+        self.back = true;
+        self
+    }
+
+    pub fn set_apps(&mut self, apps: Vec<AppItem>) {
+        self.apps = apps;
+    }
+
+    /// Hermes is still at it.
+    pub fn busy(&self) -> bool {
+        self.asking > 0
+    }
+
+    /// Asked from the Search field: `found` is what this PC found for it.
+    pub fn submit_from_search(&mut self, text: String, found: Vec<Found>, ctx: &Ctx) {
+        self.mode = Mode::Commands;
+        self.input.keys.focus(ctx.hwnd);
+        self.submit(text, found);
     }
 
     fn push(&mut self, entry: Entry) {
@@ -341,6 +376,16 @@ impl CommandPanel {
         }
     }
 
+    /// Opens what Hermes named; the island closes for it.
+    fn launch(&mut self, f: &Found, ctx: &Ctx) {
+        if crate::search::panel::open_found(f) {
+            self.push(Entry::Info(format!("Opened {}", f.name)));
+            ctx.tx.send(AppEvent::CloseIsland);
+        } else {
+            self.push(Entry::Error(format!("{} couldn't be opened.", f.name)));
+        }
+    }
+
     fn cancel_any(&mut self) {
         if self.shutdown.is_some() {
             self.cancel_shutdown();
@@ -369,15 +414,19 @@ impl CommandPanel {
         });
     }
 
-    fn ask_hermes(&mut self, prompt: String) {
+    fn ask_hermes(&mut self, prompt: String, found: Vec<Found>) {
         if prompt.is_empty() {
             self.push(Entry::Error("Ask Hermes something after the ?.".into()));
             return;
         }
+        // Without results from Search, the apps whose names come near.
+        let found = if found.is_empty() { super::picks::worth_naming(&crate::search::rank(&self.apps, &[], &prompt)) } else { found };
         self.hermes_id += 1;
         self.asking += 1;
         self.push(Entry::Info("Hermes is thinking\u{2026}".into()));
-        super::hermes::ask(prompt, self.hermes_id, self.tx.clone());
+        let question = super::picks::with_context(&prompt, &found);
+        self.named = found;
+        super::hermes::ask(question, self.hermes_id, self.tx.clone());
     }
 
     fn send(&mut self) {
@@ -386,6 +435,10 @@ impl CommandPanel {
             return;
         }
         self.input.set("");
+        self.submit(text, Vec::new());
+    }
+
+    fn submit(&mut self, text: String, found: Vec<Found>) {
         if commands::new_talk(&text) && super::hermes::exe().is_some() {
             super::hermes::forget();
             self.entries.clear();
@@ -394,10 +447,10 @@ impl CommandPanel {
         }
         self.push(Entry::User(text.clone()));
         if let Some(prompt) = commands::for_hermes(&text) {
-            return self.ask_hermes(prompt.to_string());
+            return self.ask_hermes(prompt.to_string(), found);
         }
         if !commands::understood(&text) && super::hermes::exe().is_some() {
-            return self.ask_hermes(text);
+            return self.ask_hermes(text, found);
         }
         match commands::parse(&text, crate::calendar::remind::now()) {
             Ok(Intent::Alarm { what, at }) => self.set_alarm(what, at),
@@ -479,6 +532,11 @@ impl CommandPanel {
                     style: Style::Info,
                     file: None,
                 },
+                Entry::Pick(f) => Line {
+                    text: f.name.clone(),
+                    style: Style::File,
+                    file: None,
+                },
         }
     }
 
@@ -518,7 +576,14 @@ impl CommandPanel {
         let width = area.w - 2.0 * PAD;
 
         // Header: who answers, and the way to the old assistant tiles.
-        let head = RectF { x: left, y: area.y + 2.0, w: width, h: HEADER_H };
+        let mut head = RectF { x: left, y: area.y + 2.0, w: width, h: HEADER_H };
+        if self.back {
+            // Back to the Search results.
+            let b = RectF { x: head.x - 4.0, y: head.y, w: 24.0, h: HEADER_H };
+            p.icon('\u{E76B}', b, 11.0, theme.text);
+            hits.push(HitRegion { rect: b, action: Action::Cmd(CmdAction::Back), drag: false });
+            head = RectF { x: head.x + 22.0, w: head.w - 22.0, ..head };
+        }
         let dot = RectF { x: head.x, y: head.y + (HEADER_H - 7.0) / 2.0, w: 7.0, h: 7.0 };
         let live = if self.asking > 0 { theme.accent } else { faint(theme.text, if hermes { 0x99 } else { 0x40 }) };
         p.round_rect(dot, 3.5, live);
@@ -612,9 +677,14 @@ impl CommandPanel {
                     p.round_rect(r, BUBBLE_R.min(b.h / 2.0), fill);
                 }
                 let pad = if b.fill.is_some() { BUBBLE_PAD } else { 0.0 };
-                let icon = if b.file.is_some() { FILE_ICON_W } else { 0.0 };
+                let icon = if b.file.is_some() || b.pick.is_some() { FILE_ICON_W } else { 0.0 };
                 if b.file.is_some() {
                     p.icon('\u{E8A5}', RectF { x: r.x + pad - 2.0, y: r.y, w: 14.0, h: r.h }, 12.0, theme.subtext);
+                }
+                if let Some(f) = &b.pick {
+                    let glyph = crate::search::panel::glyph_of(&f.target);
+                    p.icon(glyph, RectF { x: r.x + pad - 2.0, y: r.y, w: 14.0, h: r.h }, 12.0, theme.accent);
+                    hits.push(HitRegion { rect: r, action: Action::Cmd(CmdAction::Launch(f.clone())), drag: false });
                 }
                 for (i, line) in b.lines.iter().enumerate() {
                     let lr = RectF { x: r.x + pad + icon, y: r.y + BUBBLE_PAD_Y + i as f32 * LINE_H, w: b.w - 2.0 * pad - icon, h: LINE_H };
@@ -637,7 +707,12 @@ impl CommandPanel {
         let thinking = self.asking > 0;
         let entries: Vec<&Entry> = self.entries.iter().collect();
         for e in entries {
+            let pick = match e {
+                Entry::Pick(f) => Some(f.clone()),
+                _ => None,
+            };
             let (text, right, fill, color, weight, file) = match e {
+                Entry::Pick(f) => (f.name.clone(), false, Some(faint(theme.accent, 0x22)), theme.text, 500, None),
                 Entry::User(t) => (t.clone(), true, Some(faint(theme.accent, 0x5C)), theme.text, 500, None),
                 Entry::Answer(t) => (t.clone(), false, Some(faint(theme.text, 0x1E)), theme.text, 400, None),
                 Entry::Info(t) if t.starts_with("Hermes is thinking") => continue,
@@ -654,11 +729,11 @@ impl CommandPanel {
             };
             let style = TextStyle { size: FONT, weight, color, ..TextStyle::default() };
             let pad = if fill.is_some() { BUBBLE_PAD } else { 0.0 };
-            let icon = if file.is_some() { FILE_ICON_W } else { 0.0 };
+            let icon = if file.is_some() || pick.is_some() { FILE_ICON_W } else { 0.0 };
             let room = most - 2.0 * pad - icon;
             let mut lines = Vec::new();
             for l in text.lines() {
-                if file.is_some() {
+                if file.is_some() || pick.is_some() {
                     lines.push(self.truncate(p, l, &style, room));
                 } else {
                     lines.extend(self.wrap(p, l, &style, room));
@@ -670,12 +745,12 @@ impl CommandPanel {
             let widest = lines.iter().map(|l| p.text_width(l, &style).ceil() + 1.0).fold(0.0_f32, f32::max);
             let bw = if fill.is_some() { (widest + 2.0 * pad + icon).min(most).max(28.0) } else { widest.min(w) };
             let h = lines.len() as f32 * LINE_H + 2.0 * BUBBLE_PAD_Y;
-            out.push(Bubble { lines, w: bw, h, right, fill, style, file });
+            out.push(Bubble { lines, w: bw, h, right, fill, style, file, pick });
         }
         if thinking {
             let dots = ["\u{2022}", "\u{2022} \u{2022}", "\u{2022} \u{2022} \u{2022}"][(now_ms() / 400 % 3) as usize];
             let style = TextStyle { size: FONT, weight: 600, color: theme.subtext, ..TextStyle::default() };
-            out.push(Bubble { lines: vec![dots.to_string()], w: 46.0, h: LINE_H + 2.0 * BUBBLE_PAD_Y, right: false, fill: Some(faint(theme.text, 0x14)), style, file: None });
+            out.push(Bubble { lines: vec![dots.to_string()], w: 46.0, h: LINE_H + 2.0 * BUBBLE_PAD_Y, right: false, fill: Some(faint(theme.text, 0x14)), style, file: None, pick: None });
         }
         out
     }
@@ -873,6 +948,12 @@ impl Panel for CommandPanel {
                 self.cancel_any();
                 true
             }
+            // The Search tab takes it.
+            CmdAction::Back => false,
+            CmdAction::Launch(f) => {
+                self.launch(f, ctx);
+                true
+            }
             CmdAction::Open(path) => {
                 system::open(&path.to_string_lossy());
                 self.push(Entry::Info(format!("Opened {}", path.display())));
@@ -898,7 +979,18 @@ impl Panel for CommandPanel {
             AppEvent::HermesAnswer { id: _, answer } => {
                 self.asking = self.asking.saturating_sub(1);
                 match answer {
-                    Ok(text) => self.push(Entry::Answer(text.clone())),
+                    Ok(text) => {
+                        let picks = super::picks::picks(text, &self.named, &self.apps);
+                        if !picks.text.is_empty() {
+                            self.push(Entry::Answer(picks.text));
+                        }
+                        for f in &picks.rows {
+                            self.push(Entry::Pick(f.clone()));
+                        }
+                        if let Some(f) = picks.now {
+                            self.launch(&f, ctx);
+                        }
+                    }
                     Err(why) => self.push(Entry::Error(why.clone())),
                 }
                 true
@@ -957,6 +1049,25 @@ mod tests {
             Entry::Answer("Tiga ide yang cocok untuk HP:\n\u{2022} Video 15 detik: satu kosakata kaigo per hari, dengan furigana.\n\u{2022} Kuis 3 soal JFT di story, jawabannya besok.\n\u{2022} Testimoni singkat peserta yang lulus SSW pertanian.".into()),
         ];
         crate::ui::painter::shot::tab(PanelId::Ai, |p, area, hits| panel.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture of Hermes answering in the Search tab"]
+    fn picture_search_hermes() {
+        use crate::search::Target;
+        let (tx, _rx) = EventSender::new(windows::Win32::Foundation::HWND::default());
+        let mut panel = CommandPanel::new(tx).in_search();
+        let app = |n: &str| Found { name: n.into(), detail: "App".into(), target: Target::App(n.into()) };
+        panel.entries = vec![
+            Entry::User("powr toys".into()),
+            Entry::Answer("Maksudnya PowerToys. Yang mirip juga ada:".into()),
+            Entry::Pick(app("PowerToys")),
+            Entry::Pick(app("PowerShell")),
+            Entry::User("laporn bulanan desember".into()),
+            Entry::Answer("Ketemu satu di Documents:".into()),
+            Entry::Pick(Found { name: "laporan-bulanan-desember.docx".into(), detail: String::new(), target: Target::File("C:\\x.docx".into()) }),
+        ];
+        crate::ui::painter::shot::tab(PanelId::Search, |p, area, hits| panel.draw(p, area, hits));
     }
 
     #[test]

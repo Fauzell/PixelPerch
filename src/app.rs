@@ -472,6 +472,8 @@ fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
         PanelId::ScreenTime => Box::new(crate::screentime::panel::TimePanel::new()),
         PanelId::Widgets => Box::new(crate::widgets::panel::WidgetsPanel::new()),
         PanelId::Wallpapers => Box::new(crate::wallpaper::panel::WallPanel::new()),
+        // With Hermes, Search holds the AI tab's talk and commands too.
+        PanelId::Search if crate::ai::hermes::exe().is_some() => Box::new(crate::search::panel::SearchPanel::with_talk(tx)),
         PanelId::Search => Box::new(crate::search::panel::SearchPanel::new()),
         PanelId::Tools => Box::new(tools::panel::ToolsPanel::new()),
         PanelId::TaskMgr => Box::new(crate::taskmgr::panel::TaskPanel::new()),
@@ -502,9 +504,16 @@ fn panel_ids(cfg: &Config) -> Vec<PanelId> {
     // The dock's battery opens Windows' quick settings instead.
     let windows_quick = cfg.taskbar.enabled && cfg.taskbar.battery == crate::config::BatteryOpens::Windows;
     let order: Vec<PanelId> = panel_order(&cfg.panels).into_iter().filter(|id| !(windows_quick && *id == PanelId::Controls)).collect();
+    // The AI tab lives in Search when Hermes is there (owner's fork).
+    let order = without_ai_in_search(order, crate::ai::hermes::exe().is_some());
     // Grouped, a group's tabs sit together, so the wheel goes through them in turn.
     let order = if cfg.island.tab_groups { crate::ui::groups::arranged(&order) } else { order };
     if order.is_empty() { vec![PanelId::Music] } else { order }
+}
+
+/// Without the AI tab when Search, with Hermes, holds it.
+fn without_ai_in_search(order: Vec<PanelId>, hermes: bool) -> Vec<PanelId> {
+    if hermes && order.contains(&PanelId::Search) { order.into_iter().filter(|id| *id != PanelId::Ai).collect() } else { order }
 }
 
 /// Whether the tray icon shows: the setting, or the dock is off. With the
@@ -3028,6 +3037,15 @@ fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) ->
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_ai_tab_goes_into_search_only_with_hermes() {
+        use super::{PanelId, without_ai_in_search};
+        let all = vec![PanelId::Search, PanelId::Ai, PanelId::Music];
+        assert_eq!(without_ai_in_search(all.clone(), true), [PanelId::Search, PanelId::Music]);
+        assert_eq!(without_ai_in_search(all.clone(), false), all);
+        assert_eq!(without_ai_in_search(vec![PanelId::Ai], true), [PanelId::Ai]);
+    }
+
     use super::*;
 
     #[test]

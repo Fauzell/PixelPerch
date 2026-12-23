@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
-use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_DOWN, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_UP};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_UP};
 use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 
 use super::index::Files;
@@ -14,7 +14,9 @@ use super::{AppItem, Found, News, Target, pages, rank, with_windows};
 use crate::clipboard::watch::{Payload, read_text, write};
 use crate::config::{Rgba, data_dir};
 use crate::controls::system;
-use crate::events::AppEvent;
+use crate::ai::CmdAction;
+use crate::ai::command_panel::CommandPanel;
+use crate::events::{AppEvent, EventSender};
 use crate::i18n::tr;
 use crate::layout::RectF;
 use crate::log;
@@ -60,6 +62,7 @@ const GLYPH_WINDOW: char = '\u{E737}';
 const GLYPH_NEW: char = '\u{E710}';
 const GLYPH_TIMER: char = '\u{E916}';
 const GLYPH_CONTROL: char = '\u{E945}';
+const GLYPH_ASK: char = '\u{E99A}';
 /// An app's windows stand in from it.
 const WINDOW_IN: f32 = 28.0;
 
@@ -107,6 +110,12 @@ pub struct SearchPanel {
     many: Vec<String>,
     shell: Option<Shell>,
     index: Option<Files>,
+    /// The talk with Hermes, and the commands of the old AI tab, shown in
+    /// place of the results while `talking` (owner's fork).
+    talk: Option<CommandPanel>,
+    talking: bool,
+    /// Esc went back from the talk: its character isn't for the field.
+    esc_taken: bool,
 }
 
 fn faint(c: Rgba, a: u8) -> Rgba {
@@ -169,11 +178,11 @@ fn icon_of(t: &Target) -> Option<String> {
     match t {
         Target::App(id) => Some(format!("shell:AppsFolder\\{id}")),
         Target::File(path) => Some(path.clone()),
-        Target::Page(_) | Target::Web(_) | Target::Answer(_) | Target::Window(_) | Target::Strip(_) => None,
+        Target::Page(_) | Target::Web(_) | Target::Answer(_) | Target::Window(_) | Target::Strip(_) | Target::Ask(_) => None,
     }
 }
 
-fn glyph_of(t: &Target) -> char {
+pub(crate) fn glyph_of(t: &Target) -> char {
     match t {
         Target::App(_) => GLYPH_APP,
         Target::Page(_) => GLYPH_SETTINGS,
@@ -183,6 +192,7 @@ fn glyph_of(t: &Target) -> char {
         Target::Window(_) => GLYPH_WINDOW,
         Target::Strip(text) if super::strip::is_timer(text) => GLYPH_TIMER,
         Target::Strip(_) => GLYPH_CONTROL,
+        Target::Ask(_) => GLYPH_ASK,
     }
 }
 
@@ -223,10 +233,15 @@ fn open(t: &Target, name: &str, new: bool, many: &[String]) -> bool {
         Target::Page(address) => system::open(&pages::tool_path(address).unwrap_or_else(|| address.to_string())),
         Target::Web(words) => system::open(&format!("{WEB}{}", url_encode(words))),
         Target::Strip(text) => super::strip::send(text),
-        // Copied by `run`, which has the window the clipboard needs.
-        Target::Answer(_) => return false,
+        // Copied by `run`, which has the window the clipboard needs; asked by `run`.
+        Target::Answer(_) | Target::Ask(_) => return false,
     }
     true
+}
+
+/// Opens what Hermes named in the talk.
+pub(crate) fn open_found(f: &Found) -> bool {
+    open(&f.target, &f.name, false, &[])
 }
 
 /// False when the clipboard couldn't be had.
@@ -243,6 +258,51 @@ fn copy_answer(answer: &str, hwnd: windows::Win32::Foundation::HWND) -> bool {
 impl SearchPanel {
     pub fn new() -> Self {
         Self { field: Field::with_room(MOST_TYPED), ..Self::default() }
+    }
+
+    /// With Hermes and the AI tab's commands in it, for when Hermes Agent is
+    /// installed (owner's fork).
+    pub fn with_talk(tx: &EventSender) -> Self {
+        Self { talk: Some(CommandPanel::new(tx.clone()).in_search()), ..Self::new() }
+    }
+
+    fn asks_hermes(&self) -> bool {
+        self.talk.is_some() && crate::ai::hermes::exe().is_some()
+    }
+
+    /// The row that sends what is typed to Hermes: before the web's, or alone
+    /// after a "?".
+    fn with_ask(&self, mut found: Vec<Found>) -> Vec<Found> {
+        let text = self.field.text.trim();
+        if !self.asks_hermes() || text.is_empty() {
+            return found;
+        }
+        let ask = |q: &str| Found { name: format!("Ask Hermes: \u{201C}{q}\u{201D}"), detail: "Hermes".into(), target: Target::Ask(q.into()) };
+        if let Some(q) = text.strip_prefix('?') {
+            return vec![ask(q.trim())];
+        }
+        let at = found.iter().position(|f| matches!(f.target, Target::Web(_))).unwrap_or(found.len());
+        found.insert(at, ask(text));
+        found
+    }
+
+    /// The talk shows: what was typed goes to Hermes with what was found.
+    fn ask(&mut self, words: &str, ctx: &Ctx) {
+        let named = crate::ai::picks::worth_naming(&self.found);
+        let Some(talk) = self.talk.as_mut() else { return };
+        self.field.release();
+        self.field.text.clear();
+        self.talking = true;
+        talk.submit_from_search(words.to_string(), named, ctx);
+    }
+
+    fn back_to_results(&mut self, ctx: &mut Ctx) {
+        self.talking = false;
+        if let Some(t) = self.talk.as_mut() {
+            t.on_close(ctx);
+        }
+        self.field.focus(ctx.hwnd);
+        self.refresh();
     }
 
     fn look(&mut self) {
@@ -262,7 +322,7 @@ impl SearchPanel {
         self.failed = false;
         // The same result stays selected when better ones come in above it.
         let was = self.found.get(self.selected).filter(|_| self.selected > 0).cloned();
-        self.found = if self.shows_recent() { self.recent.list().to_vec() } else { with_windows(rank(&self.apps, &self.files, &self.field.text), &self.windows) };
+        self.found = if self.shows_recent() { self.recent.list().to_vec() } else { self.with_ask(with_windows(rank(&self.apps, &self.files, &self.field.text), &self.windows)) };
         self.selected = was.and_then(|w| self.found.iter().position(|f| *f == w)).unwrap_or(0);
         // Draw brings the selected one into view.
         self.seen = usize::MAX;
@@ -333,6 +393,10 @@ impl SearchPanel {
                 true
             }
             Target::Answer(answer) => copy_answer(answer, ctx.hwnd),
+            Target::Ask(words) => {
+                self.ask(words, ctx);
+                return;
+            }
             t => open(t, &f.name, show, &self.many),
         };
         self.selected = i;
@@ -469,9 +533,19 @@ impl Panel for SearchPanel {
             self.recent = Recent::load(data_dir().join("search.json"));
         }
         self.refresh();
+        if self.talking
+            && let Some(t) = self.talk.as_mut()
+        {
+            t.on_open(ctx);
+        }
     }
 
-    fn on_close(&mut self, _ctx: &mut Ctx) {
+    fn on_close(&mut self, ctx: &mut Ctx) {
+        if let Some(t) = self.talk.as_mut() {
+            t.on_close(ctx);
+            // Back on the results next time, unless Hermes is still answering.
+            self.talking &= t.busy();
+        }
         self.field.release();
         self.field.text.clear();
         self.files.clear();
@@ -485,6 +559,11 @@ impl Panel for SearchPanel {
     }
 
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
+        if self.talking
+            && let Some(t) = self.talk.as_mut()
+        {
+            return t.draw(p, area, hits);
+        }
         let theme = p.theme.clone();
         let bar = RectF { h: FIELD_H, ..area };
         p.round_rect(bar, FIELD_H / 2.0, faint(theme.text, if self.field.active() { 0x20 } else { 0x14 }));
@@ -527,8 +606,20 @@ impl Panel for SearchPanel {
     }
 
     fn on_action(&mut self, a: &Action, ctx: &mut Ctx) -> bool {
+        if *a == Action::Cmd(CmdAction::Back) {
+            self.back_to_results(ctx);
+            return true;
+        }
+        if matches!(a, Action::Cmd(_) | Action::Ai(_)) {
+            return self.talk.as_mut().is_some_and(|t| t.on_action(a, ctx));
+        }
         let Action::Search(a) = a else { return false };
         match a {
+            SearchAction::Focus if self.talking => {
+                if let Some(t) = self.talk.as_mut() {
+                    t.on_open(ctx);
+                }
+            }
             SearchAction::Focus => self.field.focus(ctx.hwnd),
             SearchAction::Open(i) => self.run(*i, false, ctx),
             SearchAction::Show(i) => self.run(*i, true, ctx),
@@ -547,6 +638,12 @@ impl Panel for SearchPanel {
     }
 
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
+        if std::mem::take(&mut self.esc_taken) && c == '\u{1b}' {
+            return true;
+        }
+        if self.talking {
+            return self.talk.as_mut().is_some_and(|t| t.on_char(c, ctx));
+        }
         match c {
             '\r' => self.enter(false, ctx),
             // Ctrl+Enter.
@@ -571,7 +668,15 @@ impl Panel for SearchPanel {
         true
     }
 
-    fn on_key(&mut self, key: VIRTUAL_KEY, _ctx: &mut Ctx) -> bool {
+    fn on_key(&mut self, key: VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
+        if self.talking {
+            if key == VK_ESCAPE {
+                self.back_to_results(ctx);
+                self.esc_taken = true;
+                return true;
+            }
+            return self.talk.as_mut().is_some_and(|t| t.on_key(key, ctx));
+        }
         let to = if self.shows_recent() { moved_across(self.selected, key, self.rows, self.found.len()) } else { moved(self.selected, key, self.rows, self.found.len()) };
         let Some(to) = to else { return false };
         self.selected = to;
@@ -580,7 +685,31 @@ impl Panel for SearchPanel {
     }
 
     fn smooth_wheel(&self) -> bool {
-        true
+        !self.talking
+    }
+
+    fn on_press(&mut self, x: f32, y: f32, ctx: &mut Ctx) -> bool {
+        self.talking && self.talk.as_mut().is_some_and(|t| t.on_press(x, y, ctx))
+    }
+
+    fn on_press_move(&mut self, x: f32, y: f32) {
+        if self.talking
+            && let Some(t) = self.talk.as_mut()
+        {
+            t.on_press_move(x, y);
+        }
+    }
+
+    fn on_hover(&mut self, x: f32, y: f32) {
+        if self.talking
+            && let Some(t) = self.talk.as_mut()
+        {
+            t.on_hover(x, y);
+        }
+    }
+
+    fn tick_ms(&self) -> Option<u32> {
+        self.talk.as_ref().filter(|_| self.talking).and_then(|t| t.tick_ms())
     }
 
     /// The list glides, and the selection stays among the rows on view.
@@ -599,6 +728,9 @@ impl Panel for SearchPanel {
     }
 
     fn on_wheel(&mut self, delta: i32) -> bool {
+        if self.talking {
+            return self.talk.as_mut().is_some_and(|t| t.on_wheel(delta));
+        }
         // Without animations the wheel moves the selection, a row a notch.
         let key = if delta > 0 { VK_UP } else { VK_DOWN };
         let to = moved(self.selected, key, self.rows, self.found.len());
@@ -611,13 +743,21 @@ impl Panel for SearchPanel {
     }
 
     fn holds_open(&self) -> bool {
+        if self.talking {
+            return self.talk.as_ref().is_some_and(|t| t.holds_open());
+        }
         self.field.has_keyboard()
     }
 
     fn on_event(&mut self, e: &AppEvent, ctx: &mut Ctx) -> bool {
-        let AppEvent::Search(news) = e else { return false };
+        // Alarms, files found and Hermes' answers, also while the results show.
+        let talked = self.talk.as_mut().is_some_and(|t| t.on_event(e, ctx)) && self.talking;
+        let AppEvent::Search(news) = e else { return talked };
         match news {
             News::Apps(list) => {
+                if let Some(t) = self.talk.as_mut() {
+                    t.set_apps(list.clone());
+                }
                 self.apps = list.clone();
                 self.refresh();
             }

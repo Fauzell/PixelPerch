@@ -10,6 +10,7 @@ pub mod commands;
 pub mod find;
 pub mod hermes;
 pub mod panel;
+pub mod picks;
 
 /// What a click in the command tab asks for.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,6 +22,10 @@ pub enum CmdAction {
     CancelAlarm,
     Cancel,
     Open(std::path::PathBuf),
+    /// Back to the Search results, when the talk is in the Search tab.
+    Back,
+    /// Something Hermes named to open.
+    Launch(crate::search::Found),
 }
 
 use crate::config::{AiApp, AiCfg};

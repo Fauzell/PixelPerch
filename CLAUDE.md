@@ -343,6 +343,19 @@ copies ask the newest release for `update-arm64.json`.
   memory of the owner (`%LOCALAPPDATA%\hermes\memories`, skill
   `pribadi/konteks-pemilik`, the owner's Claude Code sessions imported
   with secrets masked) is outside this repo.
+- **Hermes in the Search tab** (owner's fork): with Hermes installed,
+  `SearchPanel::with_talk` holds the AI tab's `CommandPanel` (`in_search`,
+  a back chevron) and `panel_ids` drops the AI tab (`without_ai_in_search`;
+  config keeps `"ai"`, so older builds still read it). Typed text gets an
+  "Ask Hermes" row before the web's (alone after `?`); Enter on it shows
+  the talk in place of the results and sends the words with what Search
+  found (`ai/picks.rs`, `with_context`). Hermes answers `OPEN: <n or path>`
+  lines, which become rows that open (`Entry::Pick`), or `OPEN!:` for the
+  one it is sure of, opened at once. Esc goes back (its WM_CHAR is
+  swallowed, `esc_taken`, or it would close the island). `search::score`
+  forgives typos: spaces dropped scores 25 ("power toys"), one or two
+  letters off (from five letters) scores 60 (`TYPO`), and a typo'd name
+  never hides a page's better alias (`only_typo`).
 - **Tabs in five groups** (`[island] tab_groups`, `ui/groups.rs`, owner's
   fork): Now, Search, Plan, Files and System with labels, and a switch over
   the open group's tabs. Panels stay one per tab, so everything that opens
