@@ -32,7 +32,7 @@ const INPUT_H: f32 = 32.0;
 const WHEEL_STEP: f32 = 34.0;
 const DANGER: Rgba = Rgba(0xFF, 0x6B, 0x62, 0xFF);
 
-const HELP: &str = "Try: alarm 7 pagi \u{00B7} cari file laporan \u{00B7} shutdown 10 minutes \u{00B7} batal to cancel";
+const HELP: &str = "Try: alarm 7 pagi \u{00B7} cari file laporan \u{00B7} shutdown 10 minutes \u{00B7} batal to cancel \u{00B7} anything else goes to Hermes (or start with ?)";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
@@ -46,6 +46,8 @@ enum Entry {
     Info(String),
     Error(String),
     File(PathBuf),
+    /// Hermes Agent's answer, on as many lines as it takes.
+    Answer(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -120,6 +122,9 @@ pub struct CommandPanel {
     shutdown: Option<Shutdown>,
     find_query: String,
     find_id: u64,
+    /// The newest prompt asked of Hermes, and how many are still out.
+    hermes_id: u64,
+    asking: usize,
     list_rect: RectF,
     over_list: bool,
     tx: EventSender,
@@ -139,6 +144,8 @@ impl CommandPanel {
             shutdown: None,
             find_query: String::new(),
             find_id: 0,
+            hermes_id: 0,
+            asking: 0,
             list_rect: RectF {
                 x: 0.0,
                 y: 0.0,
@@ -340,6 +347,17 @@ impl CommandPanel {
         });
     }
 
+    fn ask_hermes(&mut self, prompt: String) {
+        if prompt.is_empty() {
+            self.push(Entry::Error("Ask Hermes something after the ?.".into()));
+            return;
+        }
+        self.hermes_id += 1;
+        self.asking += 1;
+        self.push(Entry::Info("Hermes is thinking\u{2026}".into()));
+        super::hermes::ask(prompt, self.hermes_id, self.tx.clone());
+    }
+
     fn send(&mut self) {
         let text = self.input.text().trim().to_string();
         if text.is_empty() {
@@ -347,6 +365,12 @@ impl CommandPanel {
         }
         self.input.set("");
         self.push(Entry::User(text.clone()));
+        if let Some(prompt) = commands::for_hermes(&text) {
+            return self.ask_hermes(prompt.to_string());
+        }
+        if !commands::understood(&text) && super::hermes::exe().is_some() {
+            return self.ask_hermes(text);
+        }
         match commands::parse(&text, crate::calendar::remind::now()) {
             Ok(Intent::Alarm { what, at }) => self.set_alarm(what, at),
             Ok(Intent::Shutdown { seconds }) => self.start_shutdown(seconds),
@@ -362,7 +386,46 @@ impl CommandPanel {
     fn lines(&self) -> Vec<Line> {
         self.entries
             .iter()
-            .map(|e| match e {
+            .flat_map(|e| match e {
+                Entry::Answer(t) => t
+                    .lines()
+                    .map(|l| Line {
+                        text: l.to_string(),
+                        style: Style::Info,
+                        file: None,
+                    })
+                    .collect::<Vec<_>>(),
+                _ => vec![self.line(e)],
+            })
+            .collect()
+    }
+
+    /// Words in rows no wider than `max`; a word longer than that is cut.
+    fn wrap(&self, p: &Painter, text: &str, style: &TextStyle, max: f32) -> Vec<String> {
+        if text.is_empty() || p.text_width(text, style) <= max {
+            return vec![text.to_string()];
+        }
+        let mut rows = Vec::new();
+        let mut row = String::new();
+        for word in text.split(' ') {
+            let trial = if row.is_empty() { word.to_string() } else { format!("{row} {word}") };
+            if p.text_width(&trial, style) <= max {
+                row = trial;
+                continue;
+            }
+            if !row.is_empty() {
+                rows.push(std::mem::take(&mut row));
+            }
+            row = if p.text_width(word, style) <= max { word.to_string() } else { self.truncate(p, word, style, max) };
+        }
+        if !row.is_empty() {
+            rows.push(row);
+        }
+        rows
+    }
+
+    fn line(&self, e: &Entry) -> Line {
+        match e {
                 Entry::User(t) => Line {
                     text: format!("> {t}"),
                     style: Style::User,
@@ -383,8 +446,12 @@ impl CommandPanel {
                     style: Style::File,
                     file: Some(p.clone()),
                 },
-            })
-            .collect()
+                Entry::Answer(t) => Line {
+                    text: t.clone(),
+                    style: Style::Info,
+                    file: None,
+                },
+        }
     }
 
     fn truncate(&self, p: &Painter, text: &str, style: &TextStyle, max: f32) -> String {
@@ -507,7 +574,24 @@ impl CommandPanel {
             h: 100.0,
         };
         let list = self.list_rect;
-        let lines = self.lines();
+        let colors = [Style::User, Style::Info, Style::Error, Style::File].map(|s| (s, self.color(&theme, s)));
+        let style_of = move |s: Style| TextStyle {
+            size: FONT,
+            weight: if matches!(s, Style::User | Style::Error) { 600 } else { 400 },
+            color: colors.iter().find(|(k, _)| *k == s).map_or(theme.text, |(_, c)| *c),
+            ..TextStyle::default()
+        };
+        // Long lines go on below; a file's path stays one clickable line.
+        let mut lines = Vec::new();
+        for line in self.lines() {
+            if line.file.is_some() {
+                lines.push(line);
+                continue;
+            }
+            for text in self.wrap(p, &line.text, &style_of(line.style), list.w) {
+                lines.push(Line { text, style: line.style, file: None });
+            }
+        }
         let total = lines.len() as f32 * LINE_H;
         let max = (total - list.h).max(0.0);
         if self.follow {
@@ -520,16 +604,7 @@ impl CommandPanel {
         let room = (list.h / LINE_H) as usize + 1;
         for (i, line) in lines.into_iter().enumerate().skip(start).take(room) {
             let y = list.y + i as f32 * LINE_H - self.scroll;
-            let style = TextStyle {
-                size: FONT,
-                weight: if matches!(line.style, Style::User | Style::Error) {
-                    600
-                } else {
-                    400
-                },
-                color: self.color(&theme, line.style),
-                ..TextStyle::default()
-            };
+            let style = style_of(line.style);
             let r = RectF {
                 x: list.x,
                 y,
@@ -555,7 +630,14 @@ impl CommandPanel {
             w: area.w - 2.0 * PAD - 48.0,
             h: INPUT_H,
         };
-        self.input.draw(p, field, "Type a command\u{2026}", FONT);
+        let hint = if self.asking > 0 {
+            "Hermes is thinking\u{2026}"
+        } else if super::hermes::exe().is_some() {
+            "Ask Hermes or type a command\u{2026}"
+        } else {
+            "Type a command\u{2026}"
+        };
+        self.input.draw(p, field, hint, FONT);
 
         let btn = RectF {
             x: area.x + area.w - PAD - 40.0,
@@ -805,6 +887,14 @@ impl Panel for CommandPanel {
                 self.alarm = None;
                 let _ = kept::save(&alarm_file(), &Option::<SavedAlarm>::None);
                 self.push(Entry::Info(format!("Alarm: {what} ({when})")));
+                true
+            }
+            AppEvent::HermesAnswer { id: _, answer } => {
+                self.asking = self.asking.saturating_sub(1);
+                match answer {
+                    Ok(text) => self.push(Entry::Answer(text.clone())),
+                    Err(why) => self.push(Entry::Error(why.clone())),
+                }
                 true
             }
             AppEvent::FindResults {

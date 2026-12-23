@@ -8,6 +8,7 @@
 pub mod command_panel;
 pub mod commands;
 pub mod find;
+pub mod hermes;
 pub mod panel;
 
 /// What a click in the command tab asks for.

@@ -324,6 +324,35 @@ fn parse_find(text: &str) -> Result<Intent, String> {
     Ok(Intent::Find { query })
 }
 
+/// Whether the line is one of the tab's own commands; anything else may go
+/// to Hermes Agent (`hermes.rs`). Only its first two words count: a
+/// command starts with what to do ("alarm 7 pagi", "tolong matikan pc"),
+/// while a question may hold such a word anywhere ("jelaskan cara kerja
+/// alarm"), and must never end as a shutdown. Exact words only: the typo
+/// guesses read "cara" as "cari", so a typo goes to Hermes instead.
+pub fn understood(text: &str) -> bool {
+    let t = normalize(text);
+    if matches!(t.as_str(), "help" | "bantuan" | "perintah" | "commands" | "command") {
+        return true;
+    }
+    let head = t.split(' ').take(2).collect::<Vec<_>>().join(" ");
+    has_phrase(&head, "shut down") || [CANCEL, SHUTDOWN, ALARM, FIND].iter().any(|words| has_any(&head, words))
+}
+
+/// A line meant for Hermes whatever it says: "? ...", "tanya ...", "hermes ...".
+pub fn for_hermes(text: &str) -> Option<&str> {
+    let t = text.trim_start();
+    if let Some(rest) = t.strip_prefix('?') {
+        return Some(rest.trim());
+    }
+    for word in ["tanya ", "hermes ", "ask "] {
+        if t.len() > word.len() && t[..word.len()].eq_ignore_ascii_case(word) {
+            return Some(t[word.len()..].trim());
+        }
+    }
+    None
+}
+
 /// Parse a line. `now` is local minutes since 1970, as the calendar uses it.
 pub fn parse(text: &str, now: i64) -> Result<Intent, String> {
     let t = normalize(text);
@@ -364,6 +393,19 @@ mod tests {
     }
     pub(crate) fn now() -> i64 {
         at(13, 0)
+    }
+
+    #[test]
+    fn other_lines_are_left_for_hermes() {
+        assert!(understood("alarm 7 pagi"));
+        assert!(understood("bantuan"));
+        assert!(understood("cari file laporan"));
+        assert!(!understood("cara membuat rendang"));
+        assert!(!understood("jelaskan cara kerja alarm dalam 3 kalimat"));
+        assert!(!understood("buat ringkasan shutdown windows"));
+        assert_eq!(for_hermes("? cari tahu soal Jepang"), Some("cari tahu soal Jepang"));
+        assert_eq!(for_hermes("Tanya apa kabar"), Some("apa kabar"));
+        assert_eq!(for_hermes("cari file laporan"), None);
     }
 
     #[test]

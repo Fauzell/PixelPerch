@@ -125,6 +125,8 @@ pub enum AppEvent {
         AlarmFired { what: String, when: String },
         /// Results of the AI tab's file search; `search_id` tells newer searches apart.
         FindResults { query: String, search_id: u64, results: Vec<std::path::PathBuf> },
+        /// Hermes Agent's answer to the AI tab's prompt number `id`.
+        HermesAnswer { id: u64, answer: Result<String, String> },
         /// An app added, changed or removed a tray icon.
         TrayChanged,
 }

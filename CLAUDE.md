@@ -322,6 +322,13 @@ copies ask the newest release for `update-arm64.json`.
   theme and shows that without the clock (`draw_quiet`), as the strip has
   the time. The
   Calendar's `countdown` is a reminder due within `SOON` (15) minutes.
+- **Hermes Agent in the AI tab** (`ai/hermes.rs`, owner's fork): a line
+  whose first two words hold none of the tab's command words (exact
+  words only: the typo guesses read "cara" as "cari"), or one that starts
+  with `?`, "tanya " or "hermes ", runs `%LOCALAPPDATA%\hermes\bin\hermes.exe
+  -z` on a thread, without a window and without `--yolo`, ended after five
+  minutes. The answer comes as `AppEvent::HermesAnswer`, Markdown marks
+  dropped (`plain`), and the list wraps long lines.
 - **Tabs in five groups** (`[island] tab_groups`, `ui/groups.rs`, owner's
   fork): Now, Search, Plan, Files and System with labels, and a switch over
   the open group's tabs. Panels stay one per tab, so everything that opens
