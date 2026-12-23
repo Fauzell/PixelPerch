@@ -280,6 +280,13 @@ copies ask the newest release for `update-arm64.json`.
   made every opening stutter, so the list is read again only when the
   players, pins or switch change, or after `PLACES_FOR` (5 min). The
   content fades in after `FADE_IN_DELAY_MS` 40 over `FADE_IN_MS` 120.
+- **Clipboard pictures are made beside the UI thread** (`clipboard/panel.rs`):
+  a copied picture's PNG is encoded and saved, and saved thumbnails decoded,
+  on a thread (`save_picture`, `decode_thumbs`), arriving as
+  `AppEvent::ClipPicture`; a picture that can't be saved is dropped again.
+  `MAX_THUMBS` (48) keeps the newest items' thumbnails, so reopening the tab
+  decodes nothing; `asked` stops asking twice. A clicked card shows a check
+  for `COPIED_MS`.
 - **Tasks and notes in one tab** (`todo/both.rs`): without a Notes tab in
   `panels`, the Todo tab is `Both`, a two-part switch over the tasks or the
   notes; with one, notes stay in their own tab (`arrange_panels`,

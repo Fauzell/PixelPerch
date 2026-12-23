@@ -1,7 +1,7 @@
 //! The clipboard panel: a scrolling strip of cards (text, links, pictures,
 //! files) with tabs, search, pin, delete, copy back and drag out.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -20,8 +20,8 @@ use crate::events::AppEvent;
 use crate::layout::RectF;
 use crate::log;
 use crate::panels::{Ctx, Panel, PanelId};
-use crate::render::device::RenderDevice;
-use crate::render::image::{decode_art, exe_icon};
+use crate::events::EventSender;
+use crate::render::image::{decode_pixels, exe_icon, upload_pbgra};
 use crate::ui::field::Field;
 use crate::ui::hit::{Action, HitRegion};
 use crate::ui::painter::{Align, Painter, TextStyle};
@@ -33,7 +33,12 @@ const CARD_R: f32 = 14.0;
 const FOOT_H: f32 = 26.0;
 const SEARCH_W: f32 = 150.0;
 const THUMB_PX: u32 = 256;
-const MAX_THUMBS: usize = 24;
+/// Thumbnails kept: about all the pictures a full history holds, so going
+/// back to the tab decodes nothing again.
+const MAX_THUMBS: usize = 48;
+/// How long a clicked card shows that it was copied.
+const COPIED_MS: u64 = 900;
+const GLYPH_COPIED: char = '\u{E73E}';
 const SAVE_EVERY_MS: u64 = 1000;
 /// How long the bin waits for the confirming second click.
 const CLEAR_CONFIRM_MS: u64 = 3000;
@@ -106,6 +111,11 @@ pub fn link_host(url: &str) -> &str {
     host.strip_prefix("www.").unwrap_or(host)
 }
 
+/// Whether card `id` still shows its "copied" mark at `now` (ms ticks).
+pub fn shows_copied(copied: Option<(u64, u64)>, id: u64, now: u64) -> bool {
+    copied.is_some_and(|(c, at)| c == id && now.saturating_sub(at) < COPIED_MS)
+}
+
 pub fn now_unix_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
@@ -136,6 +146,10 @@ pub struct ClipPanel {
     paused: bool,
     scroll: f32,
     thumbs: HashMap<u64, ID2D1Bitmap1>,
+    /// Thumbnails being decoded, or that can't be made: not asked again.
+    asked: HashSet<u64>,
+    /// The card clicked last and when, for its "copied" mark.
+    copied: Option<(u64, u64)>,
     dirty: bool,
     last_save: u64,
     max_items: usize,
@@ -156,6 +170,8 @@ impl ClipPanel {
             paused: false,
             scroll: 0.0,
             thumbs: HashMap::new(),
+            asked: HashSet::new(),
+            copied: None,
             dirty: false,
             last_save: 0,
             max_items: max,
@@ -208,26 +224,18 @@ impl ClipPanel {
         ClipItem { id, kind, text: None, files: vec![], image_file: None, pinned: false, at_ms: now_unix_ms(), private: false, app: None }
     }
 
-    fn capture(&mut self, c: Captured, private: bool, app: Option<String>, dev: &RenderDevice) {
+    fn capture(&mut self, c: Captured, private: bool, app: Option<String>, ctx: &Ctx) {
         let id = self.next_id;
         let item = match c {
             Captured::Files(files) => ClipItem { files, ..self.item(id, ClipKind::Files) },
             Captured::Text(t) if accept_text(&t) => ClipItem { kind: classify_text(&t), text: Some(t), ..self.item(id, ClipKind::Text) },
             Captured::Text(_) => return,
             Captured::Image(bytes) => {
-                let png = match imaging::to_png(&bytes) {
-                    Ok(p) if p.len() <= MAX_IMAGE_BYTES => p,
-                    Ok(_) => return,
-                    Err(e) => {
-                        log::debug(&format!("clipboard image skipped: {e}"));
-                        return;
-                    }
-                };
+                // Making the PNG of a big picture takes long: it is done
+                // beside the island, which shows the card at once.
                 let name = format!("{id}.png");
-                if let Err(e) = std::fs::write(dir().join("images").join(&name), &png) {
-                    log::debug(&format!("clipboard image save failed: {e}"));
-                    return;
-                }
+                self.asked.insert(id);
+                save_picture(ctx.tx.clone(), id, bytes, dir().join("images").join(&name));
                 ClipItem { image_file: Some(name), ..self.item(id, ClipKind::Image) }
             }
         };
@@ -235,32 +243,50 @@ impl ClipPanel {
         let dropped = self.store.add(ClipItem { private, app, ..item });
         self.delete_files(dropped);
         self.prune_image_dir();
-        self.load_thumb(id, dev);
+        self.load_thumbs(&[id], ctx);
         self.scroll = 0.0;
         self.dirty = true;
         self.save(false);
     }
 
-    fn load_thumb(&mut self, id: u64, dev: &RenderDevice) {
-        if self.thumbs.contains_key(&id) {
+    /// Thumbnails for these items: file icons now, pictures decoded beside
+    /// the island (they arrive as `AppEvent::ClipPicture`).
+    fn load_thumbs(&mut self, ids: &[u64], ctx: &Ctx) {
+        let mut pictures = Vec::new();
+        for &id in ids {
+            if self.thumbs.contains_key(&id) || self.asked.contains(&id) {
+                continue;
+            }
+            let Some(item) = self.store.items.iter().find(|i| i.id == id) else { continue };
+            match (&item.kind, &item.image_file, item.files.first()) {
+                (ClipKind::Image, Some(f), _) => {
+                    pictures.push((id, dir().join("images").join(f)));
+                    self.asked.insert(id);
+                }
+                (ClipKind::Files, _, Some(path)) => match exe_icon(ctx.dev, path) {
+                    Ok(b) => {
+                        self.thumbs.insert(id, b);
+                    }
+                    Err(_) => {
+                        self.asked.insert(id);
+                    }
+                },
+                _ => {}
+            }
+        }
+        if !pictures.is_empty() {
+            decode_thumbs(ctx.tx.clone(), pictures);
+        }
+    }
+
+    /// Keeps the thumbnails of the newest items only.
+    fn trim_thumbs(&mut self) {
+        if self.thumbs.len() <= MAX_THUMBS {
             return;
         }
-        let Some(item) = self.store.items.iter().find(|i| i.id == id) else { return };
-        let bmp = match (&item.kind, &item.image_file, item.files.first()) {
-            (ClipKind::Image, Some(f), _) => std::fs::read(dir().join("images").join(f))
-                .ok()
-                .and_then(|b| decode_art(dev, &b, THUMB_PX).ok())
-                .map(|a| a.bitmap),
-            (ClipKind::Files, _, Some(path)) => exe_icon(dev, path).ok(),
-            _ => None,
-        };
-        if let Some(b) = bmp {
-            if self.thumbs.len() >= MAX_THUMBS {
-                let keep: Vec<u64> = self.store.items.iter().take(MAX_THUMBS / 2).map(|i| i.id).collect();
-                self.thumbs.retain(|k, _| keep.contains(k));
-            }
-            self.thumbs.insert(id, b);
-        }
+        let keep: HashSet<u64> = self.store.items.iter().take(MAX_THUMBS).map(|i| i.id).collect();
+        self.thumbs.retain(|k, _| keep.contains(k));
+        self.asked.retain(|k| keep.contains(k));
     }
 
     /// Puts an item back on the clipboard; true when it worked.
@@ -310,6 +336,39 @@ impl ClipPanel {
         if let Err(e) = res {
             log::debug(&format!("drag out failed: {e}"));
         }
+    }
+
+    /// A picture made ready beside the island.
+    fn on_picture(&mut self, id: u64, saved: bool, thumb: Option<&(u32, u32, Vec<u8>)>, ctx: &Ctx) -> bool {
+        if !saved {
+            let f = self.store.remove(id);
+            self.delete_files(f.into_iter().collect());
+            self.thumbs.remove(&id);
+            self.asked.remove(&id);
+            self.dirty = true;
+            self.save(false);
+            return true;
+        }
+        let Some((w, h, px)) = thumb else { return false };
+        if !self.store.items.iter().any(|i| i.id == id) {
+            return false;
+        }
+        match upload_pbgra(ctx.dev, *w, *h, px) {
+            Ok(b) => {
+                self.thumbs.insert(id, b);
+                self.trim_thumbs();
+                true
+            }
+            Err(e) => {
+                log::debug(&format!("clipboard thumbnail failed: {e}"));
+                false
+            }
+        }
+    }
+
+    /// Whether the card was clicked just now.
+    fn just_copied(&self, id: u64) -> bool {
+        shows_copied(self.copied, id, tick_ms())
     }
 
     fn draw_head(&self, p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
@@ -413,6 +472,12 @@ impl ClipPanel {
                 }
             }
         }
+        if self.just_copied(it.id) {
+            let body = RectF { h: r.h - FOOT_H, ..r };
+            p.round_rect(body, CARD_R, Rgba(theme.accent.0, theme.accent.1, theme.accent.2, 0xD8));
+            let mid = RectF { x: body.x + body.w / 2.0 - 18.0, y: body.y + body.h / 2.0 - 18.0, w: 36.0, h: 36.0 };
+            p.icon(GLYPH_COPIED, mid, 24.0, Rgba(0xFF, 0xFF, 0xFF, 0xFF));
+        }
         // Footer: kind + age, pin and delete.
         let foot = RectF { x: r.x + 10.0, y: r.y + r.h - FOOT_H, w: r.w - 14.0, h: FOOT_H - 4.0 };
         let glyph = match it.kind {
@@ -461,9 +526,7 @@ impl Panel for ClipPanel {
 
     fn on_open(&mut self, ctx: &mut Ctx) {
         let ids: Vec<u64> = self.store.items.iter().take(MAX_THUMBS).map(|i| i.id).collect();
-        for id in ids {
-            self.load_thumb(id, ctx.dev);
-        }
+        self.load_thumbs(&ids, ctx);
     }
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
@@ -508,6 +571,7 @@ impl Panel for ClipPanel {
             ClipAction::Copy(id) => {
                 self.search.release();
                 if self.copy_back(*id, ctx.hwnd) {
+                    self.copied = Some((*id, tick_ms()));
                     let (fg, class) = watch::foreground();
                     if watch::should_paste(ctx.cfg.clipboard.paste_on_click, class.as_deref(), fg == ctx.hwnd) {
                         watch::send_paste();
@@ -564,6 +628,9 @@ impl Panel for ClipPanel {
     }
 
     fn on_event(&mut self, e: &AppEvent, ctx: &mut Ctx) -> bool {
+        if let AppEvent::ClipPicture { id, saved, thumb } = e {
+            return self.on_picture(*id, *saved, thumb.as_ref(), ctx);
+        }
         if !matches!(e, AppEvent::ClipboardChanged) || !ctx.cfg.clipboard.enabled {
             return false;
         }
@@ -573,7 +640,7 @@ impl Panel for ClipPanel {
         }
         match watch::read(ctx.hwnd, self.paused, ctx.cfg.clipboard.capture_private, &ctx.cfg.clipboard.skip_apps) {
             Some((c, private, app)) => {
-                self.capture(c, private, app, ctx.dev);
+                self.capture(c, private, app, ctx);
                 true
             }
             None => {
@@ -596,6 +663,11 @@ impl Panel for ClipPanel {
         true
     }
 
+    fn tick_ms(&self) -> Option<u32> {
+        // Redrawn until the "copied" mark has gone.
+        self.copied.is_some_and(|(_, at)| tick_ms().saturating_sub(at) < COPIED_MS).then_some(100)
+    }
+
     fn smooth_wheel(&self) -> bool {
         true
     }
@@ -613,6 +685,45 @@ impl Panel for ClipPanel {
 impl Drop for ClipPanel {
     fn drop(&mut self) {
         self.save(true);
+    }
+}
+
+/// Makes a PNG of a copied picture, saves it to `to` and sends its
+/// thumbnail, beside the UI thread.
+fn save_picture(tx: EventSender, id: u64, bytes: Vec<u8>, to: PathBuf) {
+    std::thread::spawn(move || {
+        com();
+        let png = match imaging::to_png(&bytes) {
+            Ok(p) if p.len() <= MAX_IMAGE_BYTES => p,
+            Ok(_) => return tx.send(AppEvent::ClipPicture { id, saved: false, thumb: None }),
+            Err(e) => {
+                log::debug(&format!("clipboard image skipped: {e}"));
+                return tx.send(AppEvent::ClipPicture { id, saved: false, thumb: None });
+            }
+        };
+        if let Err(e) = std::fs::write(&to, &png) {
+            log::debug(&format!("clipboard image save failed: {e}"));
+            return tx.send(AppEvent::ClipPicture { id, saved: false, thumb: None });
+        }
+        let thumb = decode_pixels(&png, THUMB_PX).ok();
+        tx.send(AppEvent::ClipPicture { id, saved: true, thumb });
+    });
+}
+
+/// Decodes the thumbnails of saved pictures, newest first, beside the UI thread.
+fn decode_thumbs(tx: EventSender, pictures: Vec<(u64, PathBuf)>) {
+    std::thread::spawn(move || {
+        com();
+        for (id, path) in pictures {
+            let thumb = std::fs::read(&path).ok().and_then(|b| decode_pixels(&b, THUMB_PX).ok());
+            tx.send(AppEvent::ClipPicture { id, saved: true, thumb });
+        }
+    });
+}
+
+fn com() {
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
     }
 }
 
@@ -648,6 +759,14 @@ mod tests {
         assert!(!clear_confirmed(None, 5_000));
         assert!(clear_confirmed(Some(5_000), 6_000));
         assert!(!clear_confirmed(Some(5_000), 5_000 + CLEAR_CONFIRM_MS + 1));
+    }
+
+    #[test]
+    fn only_the_clicked_card_shows_copied_and_only_briefly() {
+        assert!(shows_copied(Some((7, 1000)), 7, 1000 + COPIED_MS - 1));
+        assert!(!shows_copied(Some((7, 1000)), 7, 1000 + COPIED_MS));
+        assert!(!shows_copied(Some((7, 1000)), 8, 1001));
+        assert!(!shows_copied(None, 7, 1001));
     }
 
     #[test]

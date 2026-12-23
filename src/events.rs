@@ -89,6 +89,10 @@ pub enum AppEvent {
     TaskSample(crate::taskmgr::sampler::SystemSample),
     /// The Windows clipboard changed (read it on the UI thread).
     ClipboardChanged,
+    /// A clipboard picture made ready off the UI thread: its thumbnail as
+    /// premultiplied BGRA, and whether its file is there (`saved` false:
+    /// a new copy that couldn't be saved, so it goes again).
+    ClipPicture { id: u64, saved: bool, thumb: Option<(u32, u32, Vec<u8>)> },
     /// Every notification Windows currently holds.
     Notifications(Vec<crate::notifications::store::NotifItem>),
     /// Whether Windows allowed reading notifications.
