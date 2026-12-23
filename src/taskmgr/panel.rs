@@ -468,6 +468,29 @@ impl Panel for TaskPanel {
         }
     }
 
+    /// The caret keys while typing.
+    fn on_key(&mut self, key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, _ctx: &mut Ctx) -> bool {
+        let before = self.find.text.clone();
+        if !self.find.on_key(key) {
+            return false;
+        }
+        if self.find.text != before {
+            self.search();
+        }
+        true
+    }
+
+    /// A click in the field being typed into puts the caret there.
+    fn on_press(&mut self, x: f32, y: f32, ctx: &mut Ctx) -> bool {
+        self.find.active() && self.find.press(x, y, ctx.hwnd)
+    }
+
+    fn on_press_move(&mut self, x: f32, _y: f32) {
+        if self.find.active() {
+            self.find.drag(x);
+        }
+    }
+
     fn on_char(&mut self, c: char, _ctx: &mut Ctx) -> bool {
         if !self.find.active() {
             return false;

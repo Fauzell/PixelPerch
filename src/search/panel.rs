@@ -677,6 +677,17 @@ impl Panel for SearchPanel {
             }
             return self.talk.as_mut().is_some_and(|t| t.on_key(key, ctx));
         }
+        // With something typed, the caret keys move in it (an empty field
+        // leaves Left and Right to the recent apps).
+        if !self.field.text.is_empty() {
+            let before = self.field.text.clone();
+            if self.field.on_key(key) {
+                if self.field.text != before {
+                    self.look();
+                }
+                return true;
+            }
+        }
         let to = if self.shows_recent() { moved_across(self.selected, key, self.rows, self.found.len()) } else { moved(self.selected, key, self.rows, self.found.len()) };
         let Some(to) = to else { return false };
         self.selected = to;
@@ -689,13 +700,18 @@ impl Panel for SearchPanel {
     }
 
     fn on_press(&mut self, x: f32, y: f32, ctx: &mut Ctx) -> bool {
-        self.talking && self.talk.as_mut().is_some_and(|t| t.on_press(x, y, ctx))
+        if !self.talking {
+            return self.field.active() && self.field.press(x, y, ctx.hwnd);
+        }
+        self.talk.as_mut().is_some_and(|t| t.on_press(x, y, ctx))
     }
 
     fn on_press_move(&mut self, x: f32, y: f32) {
-        if self.talking
-            && let Some(t) = self.talk.as_mut()
-        {
+        if !self.talking {
+            if self.field.active() {
+                self.field.drag(x);
+            }
+        } else if let Some(t) = self.talk.as_mut() {
             t.on_press_move(x, y);
         }
     }
@@ -710,6 +726,11 @@ impl Panel for SearchPanel {
 
     fn tick_ms(&self) -> Option<u32> {
         self.talk.as_ref().filter(|_| self.talking).and_then(|t| t.tick_ms())
+    }
+
+    /// What Hermes is at, on the closed island while it works.
+    fn countdown(&self) -> Option<String> {
+        self.talk.as_ref().and_then(|t| t.status())
     }
 
     /// The list glides, and the selection stays among the rows on view.
@@ -922,6 +943,14 @@ mod tests {
     #[ignore = "a picture for the README"]
     fn picture_search() {
         let mut s = opened(&["Holiday plan.docx", "Budget.xlsx", "Photos", "Evening.mp3", "Notes.txt", "Invoice.pdf", "Report.docx", "Slides.pptx"]);
+        crate::ui::painter::shot::tab(PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture of a word selected in the middle of what is typed"]
+    fn picture_search_selection() {
+        let mut s = opened(&["Holiday plan.docx", "Budget.xlsx"]);
+        s.field = Field::typed_and_selected("open google chrome", 5, 11);
         crate::ui::painter::shot::tab(PanelId::Search, |p, area, hits| s.draw(p, area, hits));
     }
 }

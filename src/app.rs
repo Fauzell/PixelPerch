@@ -1792,7 +1792,9 @@ impl App {
                         | AppEvent::Controls(_)
                         | AppEvent::AlarmFired { .. }
                         | AppEvent::FindResults { .. }
-                        | AppEvent::HermesAnswer { .. } => self.route_to_panels(&e),
+                        | AppEvent::HermesAnswer { .. }
+                        | AppEvent::Jot { .. }
+                        | AppEvent::HermesProgress { .. } => self.route_to_panels(&e),
             AppEvent::Volume { .. }
             | AppEvent::MicMuted(_)
             | AppEvent::CapsLock(_)

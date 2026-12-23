@@ -44,8 +44,9 @@ pub fn with_context(typed: &str, found: &[Found]) -> String {
         "Kalau maksudnya membuka sesuatu, tulis satu baris per pilihan: \"OPEN: <nomor>\" untuk yang ada di daftar, \
          atau \"OPEN: <path lengkap>\" untuk file atau aplikasi yang kamu temukan sendiri di PC ini. \
          Pakai \"OPEN!: ...\" kalau yakin hanya satu itu yang dimaksud, supaya langsung dibuka. \
-         Jangan membukanya sendiri. Selain baris itu, jawab singkat; kalau ada salah ketik, sebut yang kamu kira dimaksud.",
+         Jangan membukanya sendiri. Selain baris itu, jawab singkat; kalau ada salah ketik, sebut yang kamu kira dimaksud.\n",
     );
+    out.push_str(super::act::HOW);
     out
 }
 

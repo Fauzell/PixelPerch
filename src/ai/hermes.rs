@@ -13,7 +13,7 @@
 //! No `--yolo`: Hermes still refuses dangerous commands it would have asked
 //! about, as nobody can answer its question here.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
@@ -43,12 +43,24 @@ fn hermes_home() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("hermes"))
 }
 
-/// Asks Hermes on a thread; the answer arrives as `AppEvent::HermesAnswer`.
+/// What Hermes is at while it works, from its gateway's stream.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Progress {
+    /// What it started doing: a tool, and on what.
+    Step(String),
+    /// The answer so far.
+    Text(String),
+}
+
+/// Asks Hermes on a thread; what it is at comes as `AppEvent::HermesProgress`,
+/// the answer as `AppEvent::HermesAnswer`.
 pub fn ask(prompt: String, id: u64, tx: EventSender) {
     std::thread::spawn(move || {
+        let progress_tx = tx.clone();
+        let report = move |progress: Progress| progress_tx.send(AppEvent::HermesProgress { id, progress });
         let answer = {
             let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-            run(&prompt)
+            run(&prompt, &report)
         };
         tx.send(AppEvent::HermesAnswer { id, answer });
     });
@@ -60,13 +72,17 @@ pub fn forget() {
     let _ = std::fs::remove_file(crate::config::data_dir().join(SESSION_FILE));
 }
 
-fn run(prompt: &str) -> Result<String, String> {
+fn run(prompt: &str, report: &dyn Fn(Progress)) -> Result<String, String> {
     match Api::from_env() {
-        Some(api) => match api.ask(prompt) {
+        Some(api) => match api.ask(prompt, report) {
             Ok(answer) => Ok(answer),
             // Hermes answered with a refusal or a failure: that is the answer.
             Err(Failure::Said(why)) => Err(why),
-            Err(Failure::Unreachable) => oneshot(prompt),
+            Err(Failure::Gone) => Err("Hermes lost the talk.".into()),
+            Err(Failure::Unreachable) => {
+                report(Progress::Step("Asking Hermes on its own".into()));
+                oneshot(prompt)
+            }
         },
         None => oneshot(prompt),
     }
@@ -75,6 +91,8 @@ fn run(prompt: &str) -> Result<String, String> {
 enum Failure {
     /// Nothing listens, or the gateway couldn't be started.
     Unreachable,
+    /// The conversation isn't there (any more).
+    Gone,
     Said(String),
 }
 
@@ -91,13 +109,14 @@ impl Api {
         Some(Api { port: port.unwrap_or(DEFAULT_PORT), key: key? })
     }
 
-    fn ask(&self, prompt: &str) -> Result<String, Failure> {
+    fn ask(&self, prompt: &str, report: &dyn Fn(Progress)) -> Result<String, Failure> {
         let mut started = false;
         loop {
-            match self.turn(prompt) {
+            match self.turn(prompt, report) {
                 Err(Failure::Unreachable) if !started && exe().is_some() => {
                     // The gateway stops itself when idle; Hermes starts it again.
                     started = true;
+                    report(Progress::Step("Starting Hermes".into()));
                     if !start_gateway() {
                         return Err(Failure::Unreachable);
                     }
@@ -107,22 +126,62 @@ impl Api {
         }
     }
 
-    fn turn(&self, prompt: &str) -> Result<String, Failure> {
+    fn turn(&self, prompt: &str, report: &dyn Fn(Progress)) -> Result<String, Failure> {
         let file = crate::config::data_dir().join(SESSION_FILE);
         let kept = std::fs::read_to_string(&file).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let body = serde_json::json!({ "message": prompt }).to_string();
         if let Some(id) = kept {
-            let (status, text) = self.request("POST", &format!("/api/sessions/{id}/chat"), &body, MOST)?;
-            // 404: the conversation was deleted in Hermes; a new one below.
-            if status != 404 {
-                return answer_of(status, &text);
+            // Gone: the conversation was deleted in Hermes; a new one below.
+            match self.stream_chat(&id, &body, report) {
+                Err(Failure::Gone) => {}
+                other => return other,
             }
         }
         let id = new_session_id();
         self.create(&id)?;
         let _ = std::fs::write(&file, &id);
-        let (status, text) = self.request("POST", &format!("/api/sessions/{id}/chat"), &body, MOST)?;
-        answer_of(status, &text)
+        self.stream_chat(&id, &body, report)
+    }
+
+    /// One turn through `/chat/stream`, telling what Hermes is at as it goes.
+    fn stream_chat(&self, id: &str, body: &str, report: &dyn Fn(Progress)) -> Result<String, Failure> {
+        let addr = SocketAddr::from(([127, 0, 0, 1], self.port));
+        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|_| Failure::Unreachable)?;
+        let _ = stream.set_read_timeout(Some(MOST));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+        let head = format!(
+            "POST /api/sessions/{id}/chat/stream HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nAccept: text/event-stream\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            self.port,
+            self.key,
+            body.len()
+        );
+        stream
+            .write_all(head.as_bytes())
+            .and_then(|_| stream.write_all(body.as_bytes()))
+            .map_err(|_| Failure::Unreachable)?;
+        let mut r = BufReader::new(stream);
+        let mut line = String::new();
+        r.read_line(&mut line).map_err(|_| Failure::Unreachable)?;
+        let status: u16 = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).ok_or(Failure::Unreachable)?;
+        let mut chunked = false;
+        loop {
+            line.clear();
+            if r.read_line(&mut line).map_err(|_| Failure::Unreachable)? == 0 || line.trim().is_empty() {
+                break;
+            }
+            let l = line.to_ascii_lowercase();
+            chunked |= l.starts_with("transfer-encoding:") && l.contains("chunked");
+        }
+        let mut body: Box<dyn BufRead> = if chunked { Box::new(BufReader::new(Chunked { inner: r, left: 0, done: false })) } else { Box::new(r) };
+        if status == 404 {
+            return Err(Failure::Gone);
+        }
+        if !(200..300).contains(&status) {
+            let mut rest = String::new();
+            let _ = body.read_to_string(&mut rest);
+            return Err(Failure::Said(format!("Hermes: {}", error_of(&rest).unwrap_or_else(|| format!("HTTP {status}")))));
+        }
+        read_events(&mut *body, report)
     }
 
     fn create(&self, id: &str) -> Result<(), Failure> {
@@ -158,6 +217,137 @@ impl Api {
         }
         parse_response(&raw).ok_or(Failure::Unreachable)
     }
+}
+
+/// An HTTP/1.1 chunked body, read as it comes.
+struct Chunked<R: BufRead> {
+    inner: R,
+    left: usize,
+    done: bool,
+}
+
+impl<R: BufRead> Read for Chunked<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.done || buf.is_empty() {
+            return Ok(0);
+        }
+        if self.left == 0 {
+            // The size line, after the blank line that ends the chunk before.
+            let mut size = String::new();
+            loop {
+                size.clear();
+                if self.inner.read_line(&mut size)? == 0 {
+                    self.done = true;
+                    return Ok(0);
+                }
+                if !size.trim().is_empty() {
+                    break;
+                }
+            }
+            let n = usize::from_str_radix(size.trim().split(';').next().unwrap_or("").trim(), 16)
+                .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk size"))?;
+            if n == 0 {
+                self.done = true;
+                return Ok(0);
+            }
+            self.left = n;
+        }
+        let want = buf.len().min(self.left);
+        let got = self.inner.read(&mut buf[..want])?;
+        if got == 0 {
+            self.done = true;
+        }
+        self.left -= got;
+        Ok(got)
+    }
+}
+
+/// The answer text is passed on at most this often while it streams.
+const TEXT_EVERY: Duration = Duration::from_millis(120);
+
+/// Hermes' server-sent events: steps and text as they come, then the answer.
+fn read_events(r: &mut dyn BufRead, report: &dyn Fn(Progress)) -> Result<String, Failure> {
+    let (mut event, mut data, mut line) = (String::new(), String::new(), String::new());
+    let mut text = String::new();
+    let mut last: Option<Instant> = None;
+    let mut done: Option<String> = None;
+    let mut failed: Option<String> = None;
+    loop {
+        line.clear();
+        match r.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                return Err(Failure::Said("Hermes took more than five minutes.".into()));
+            }
+            Err(_) => break,
+        }
+        let l = line.trim_end_matches(['\r', '\n']);
+        if let Some(v) = l.strip_prefix("event:") {
+            event = v.trim().to_string();
+            continue;
+        }
+        if let Some(v) = l.strip_prefix("data:") {
+            if !data.is_empty() {
+                data.push('\n');
+            }
+            data.push_str(v.trim_start());
+            continue;
+        }
+        if !l.is_empty() {
+            continue;
+        }
+        let json: serde_json::Value = serde_json::from_str(&data).unwrap_or(serde_json::Value::Null);
+        match event.as_str() {
+            "tool.started" => report(Progress::Step(step_of(&json))),
+            "approval.request" => report(Progress::Step("Waiting for an approval it can't get here".into())),
+            "assistant.delta" => {
+                text.push_str(json["delta"].as_str().unwrap_or(""));
+                if last.is_none_or(|t| t.elapsed() >= TEXT_EVERY) {
+                    report(Progress::Text(plain(&text)));
+                    last = Some(Instant::now());
+                }
+            }
+            "assistant.completed" => done = json["content"].as_str().map(str::to_string),
+            "error" | "run.failed" => {
+                let e = &json["error"];
+                failed = json["message"].as_str().or_else(|| e["message"].as_str()).or_else(|| e.as_str()).map(str::to_string).or(Some("failed".into()));
+            }
+            "done" => break,
+            _ => {}
+        }
+        event.clear();
+        data.clear();
+    }
+    let answer = plain(&done.unwrap_or(text));
+    if !answer.is_empty() {
+        return Ok(answer);
+    }
+    Err(Failure::Said(match failed {
+        Some(why) => format!("Hermes: {why}"),
+        None => "Hermes gave no answer.".into(),
+    }))
+}
+
+/// What a started tool means, in words, with what it was given.
+fn step_of(j: &serde_json::Value) -> String {
+    let name = j["tool_name"].as_str().unwrap_or("");
+    let label = match name {
+        "session_search" => "Looking through past talks",
+        "memory" => "Remembering",
+        "tool_search" => "Choosing tools",
+        "todo" | "todo_list" => "Planning",
+        "clarify" => "Thinking it over",
+        "delegate_task" => "Asking a helper",
+        n if n.starts_with("skill") => "Using a skill",
+        n if n.starts_with("web") || n.contains("browser") => "Searching the web",
+        n if n.contains("terminal") || n.contains("process") || n.contains("shell") || n.contains("command") => "Running a command",
+        n if n.contains("file") || n.contains("read") || n.contains("patch") || n.contains("write") => "Working with files",
+        n if n.contains("image") || n.contains("vision") => "Looking at a picture",
+        _ => "Working",
+    };
+    let preview = j["preview"].as_str().unwrap_or("").trim();
+    if preview.is_empty() || name == "tool_search" { label.to_string() } else { format!("{label} \u{00B7} {preview}") }
 }
 
 /// `hermes gateway ensure`: starts the gateway when none runs. True once it is up.
@@ -369,6 +559,34 @@ mod tests {
         println!("{answer}");
         let _ = api.request("DELETE", &format!("/api/sessions/{id}"), "", Duration::from_secs(10));
         assert!(answer.to_lowercase().contains("jeruk-hijau"));
+    }
+
+    #[test]
+    fn the_stream_tells_steps_and_text_then_the_answer() {
+        let sse = "event: run.started\ndata: {}\n\n\
+event: tool.started\ndata: {\"tool_name\": \"session_search\", \"preview\": \"recall: \\\"HP\\\"\"}\n\n\
+event: assistant.delta\ndata: {\"delta\": \"**POCO**\"}\n\n\
+event: assistant.completed\ndata: {\"content\": \"**POCO** X7 Pro\"}\n\n\
+event: done\ndata: {}\n\n";
+        let seen = std::cell::RefCell::new(Vec::new());
+        let got = read_events(&mut std::io::Cursor::new(sse.as_bytes()), &|p| seen.borrow_mut().push(p));
+        assert_eq!(got.ok(), Some("POCO X7 Pro".to_string()));
+        assert_eq!(
+            *seen.borrow(),
+            [Progress::Step("Looking through past talks \u{00B7} recall: \"HP\"".into()), Progress::Text("POCO".into())]
+        );
+        let failed = "event: error\ndata: {\"message\": \"quota\"}\n\nevent: done\ndata: {}\n\n";
+        let Err(Failure::Said(why)) = read_events(&mut std::io::Cursor::new(failed.as_bytes()), &|_| {}) else { panic!() };
+        assert_eq!(why, "Hermes: quota");
+    }
+
+    #[test]
+    fn a_chunked_stream_reads_whole() {
+        let raw = b"4\r\nabcd\r\n3\r\nefg\r\n0\r\n\r\n";
+        let mut c = Chunked { inner: std::io::Cursor::new(&raw[..]), left: 0, done: false };
+        let mut s = String::new();
+        c.read_to_string(&mut s).unwrap();
+        assert_eq!(s, "abcdefg");
     }
 
     #[test]

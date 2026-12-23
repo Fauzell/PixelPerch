@@ -127,6 +127,10 @@ pub enum AppEvent {
         FindResults { query: String, search_id: u64, results: Vec<std::path::PathBuf> },
         /// Hermes Agent's answer to the AI tab's prompt number `id`.
         HermesAnswer { id: u64, answer: Result<String, String> },
+        /// What Hermes is at while it answers prompt number `id`.
+        HermesProgress { id: u64, progress: crate::ai::hermes::Progress },
+        /// A task (or, with `note`, a note) Hermes was asked to write down.
+        Jot { note: bool, text: String },
         /// An app added, changed or removed a tray icon.
         TrayChanged,
 }

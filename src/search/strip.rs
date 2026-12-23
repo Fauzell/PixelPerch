@@ -117,6 +117,11 @@ fn strip() -> Option<HWND> {
     unsafe { FindWindowW(None, w!("JalurAtas")) }.ok().filter(|h| !h.0.is_null())
 }
 
+/// Whether the strip is there to carry words out.
+pub fn running() -> bool {
+    strip().is_some()
+}
+
 /// The rows for `query`, when the strip is there to carry them out.
 pub fn found(query: &str) -> Vec<Found> {
     let rows = rows(query);

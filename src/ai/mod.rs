@@ -7,6 +7,7 @@
 
 pub mod command_panel;
 pub mod commands;
+pub mod act;
 pub mod find;
 pub mod hermes;
 pub mod panel;

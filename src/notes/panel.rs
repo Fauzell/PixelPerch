@@ -104,6 +104,24 @@ impl NotesPanel {
         }
     }
 
+    /// A new note with `text`, kept at once; false when no more fit.
+    fn jot(&mut self, text: &str) -> bool {
+        if self.file.is_none() {
+            self.load(data_dir().join("notes.json"));
+        }
+        self.written();
+        self.notes.retain(|n| !n.is_blank());
+        if text.trim().is_empty() || self.notes.len() >= MOST {
+            return false;
+        }
+        self.notes.insert(0, Note { text: text.trim().to_string(), at_ms: now_unix_ms() });
+        self.dirty = true;
+        self.save(true);
+        self.scroll = 0.0;
+        self.open_note(0);
+        true
+    }
+
     fn new_note(&mut self) {
         if self.notes.iter().filter(|n| !n.is_blank()).count() >= MOST {
             return;
@@ -227,8 +245,10 @@ impl Panel for NotesPanel {
         true
     }
 
-    fn on_event(&mut self, _e: &AppEvent, _ctx: &mut Ctx) -> bool {
-        false
+    fn on_event(&mut self, e: &AppEvent, _ctx: &mut Ctx) -> bool {
+        // Hermes was asked to write it down (owner's fork).
+        let AppEvent::Jot { note: true, text } = e else { return false };
+        self.jot(text)
     }
 
     /// Only until what was written is kept, or the question is gone.

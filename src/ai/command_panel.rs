@@ -47,6 +47,19 @@ struct Bubble {
     style: TextStyle,
     file: Option<PathBuf>,
     pick: Option<Found>,
+    /// The moving dots and what Hermes is at.
+    thinking: bool,
+}
+
+/// Room the three moving dots take before the words.
+const DOTS_W: f32 = 34.0;
+/// One turn of the moving dots.
+const PULSE_MS: f32 = 1100.0;
+
+/// 0 to 1 and back, once a `PULSE_MS`, `lag` of a turn behind.
+fn pulse(lag: f32) -> f32 {
+    let t = (now_ms() as f32 % PULSE_MS) / PULSE_MS - lag;
+    0.5 - 0.5 * (t * std::f32::consts::TAU).cos()
 }
 
 fn now_ms() -> u128 {
@@ -160,6 +173,10 @@ pub struct CommandPanel {
     apps: Vec<AppItem>,
     /// What this PC found for the last question to Hermes.
     named: Vec<Found>,
+    /// While Hermes works: what it is at, its answer so far, and since when.
+    step: String,
+    live: String,
+    since: Option<Instant>,
 }
 
 impl CommandPanel {
@@ -189,6 +206,9 @@ impl CommandPanel {
             back: false,
             apps: Vec::new(),
             named: Vec::new(),
+            step: String::new(),
+            live: String::new(),
+            since: None,
         };
         panel.load_alarm();
         panel
@@ -228,6 +248,11 @@ impl CommandPanel {
     /// Hermes is still at it.
     pub fn busy(&self) -> bool {
         self.asking > 0
+    }
+
+    /// What Hermes is at, for the closed island.
+    pub fn status(&self) -> Option<String> {
+        self.busy().then(|| format!("Hermes \u{00B7} {}", self.step.split(" \u{00B7} ").next().unwrap_or("Thinking")))
     }
 
     /// Asked from the Search field: `found` is what this PC found for it.
@@ -424,6 +449,9 @@ impl CommandPanel {
         self.hermes_id += 1;
         self.asking += 1;
         self.push(Entry::Info("Hermes is thinking\u{2026}".into()));
+        self.step = "Thinking".into();
+        self.live.clear();
+        self.since = Some(Instant::now());
         let question = super::picks::with_context(&prompt, &found);
         self.named = found;
         super::hermes::ask(question, self.hermes_id, self.tx.clone());
@@ -452,7 +480,12 @@ impl CommandPanel {
         if !commands::understood(&text) && super::hermes::exe().is_some() {
             return self.ask_hermes(text, found);
         }
-        match commands::parse(&text, crate::calendar::remind::now()) {
+        self.command(&text);
+    }
+
+    /// The tab's own commands: alarm, shutdown, find, cancel, help.
+    fn command(&mut self, text: &str) {
+        match commands::parse(text, crate::calendar::remind::now()) {
             Ok(Intent::Alarm { what, at }) => self.set_alarm(what, at),
             Ok(Intent::Shutdown { seconds }) => self.start_shutdown(seconds),
             Ok(Intent::Find { query }) => self.start_find(query),
@@ -461,6 +494,43 @@ impl CommandPanel {
             Ok(Intent::CancelAlarm) => self.cancel_alarm(),
             Ok(Intent::Help) => self.push(Entry::Info(HELP.into())),
             Err(err) => self.push(Entry::Error(err)),
+        }
+    }
+
+    /// Carries out what Hermes said to do (owner's fork).
+    fn act(&mut self, a: super::act::Act, ctx: &Ctx) {
+        use super::act::{Act, Media, press};
+        match a {
+            Act::Strip(words) => {
+                crate::search::strip::send(&words);
+                self.push(Entry::Info(format!("Done: {}", words.trim_start_matches("ctl "))));
+            }
+            Act::Music(m) => {
+                press(m);
+                let what = match m {
+                    Media::PlayPause => "Play/pause",
+                    Media::Next => "Next track",
+                    Media::Prev => "Previous track",
+                };
+                self.push(Entry::Info(what.into()));
+            }
+            Act::Todo(text) => {
+                self.tx.send(AppEvent::Jot { note: false, text: text.clone() });
+                self.push(Entry::Info(format!("Task added: {text}")));
+            }
+            Act::Note(text) => {
+                self.tx.send(AppEvent::Jot { note: true, text: text.clone() });
+                self.push(Entry::Info("Note written.".into()));
+            }
+            Act::Copy(text) => match crate::clipboard::watch::write(ctx.hwnd, crate::clipboard::watch::Payload::Text(&text)) {
+                Ok(()) => self.push(Entry::Info("Copied.".into())),
+                Err(_) => self.push(Entry::Error("The clipboard was busy.".into())),
+            },
+            Act::Web(words) => {
+                system::open(&format!("https://www.google.com/search?q={}", crate::net::url_encode(&words)));
+                self.push(Entry::Info(format!("Searching the web for \u{201C}{words}\u{201D}")));
+            }
+            Act::Command(words) => self.command(&words),
         }
     }
 
@@ -585,7 +655,7 @@ impl CommandPanel {
             head = RectF { x: head.x + 22.0, w: head.w - 22.0, ..head };
         }
         let dot = RectF { x: head.x, y: head.y + (HEADER_H - 7.0) / 2.0, w: 7.0, h: 7.0 };
-        let live = if self.asking > 0 { theme.accent } else { faint(theme.text, if hermes { 0x99 } else { 0x40 }) };
+        let live = if self.asking > 0 { faint(theme.accent, (0x70 as f32 + 0x8F as f32 * pulse(0.0)) as u8) } else { faint(theme.text, if hermes { 0x99 } else { 0x40 }) };
         p.round_rect(dot, 3.5, live);
         let title = if hermes { "Hermes" } else { "Commands" };
         p.text(
@@ -677,6 +747,20 @@ impl CommandPanel {
                     p.round_rect(r, BUBBLE_R.min(b.h / 2.0), fill);
                 }
                 let pad = if b.fill.is_some() { BUBBLE_PAD } else { 0.0 };
+                if b.thinking {
+                    // Three dots that rise and fall in turn, then what Hermes is at.
+                    for k in 0..3 {
+                        let lift = pulse(k as f32 * 0.22);
+                        let d = RectF { x: r.x + pad + k as f32 * 9.0, y: r.y + r.h / 2.0 - 3.0 - lift * 3.0, w: 6.0, h: 6.0 };
+                        p.round_rect(d, 3.0, faint(theme.accent, (0x60 as f32 + 0x9F as f32 * lift) as u8));
+                    }
+                    if let Some(line) = b.lines.first() {
+                        let lr = RectF { x: r.x + pad + DOTS_W, y: r.y + BUBBLE_PAD_Y, w: b.w - 2.0 * pad - DOTS_W, h: LINE_H };
+                        p.text(line, lr, &b.style);
+                    }
+                    y += b.h + BUBBLE_GAP;
+                    continue;
+                }
                 let icon = if b.file.is_some() || b.pick.is_some() { FILE_ICON_W } else { 0.0 };
                 if b.file.is_some() {
                     p.icon('\u{E8A5}', RectF { x: r.x + pad - 2.0, y: r.y, w: 14.0, h: r.h }, 12.0, theme.subtext);
@@ -745,12 +829,26 @@ impl CommandPanel {
             let widest = lines.iter().map(|l| p.text_width(l, &style).ceil() + 1.0).fold(0.0_f32, f32::max);
             let bw = if fill.is_some() { (widest + 2.0 * pad + icon).min(most).max(28.0) } else { widest.min(w) };
             let h = lines.len() as f32 * LINE_H + 2.0 * BUBBLE_PAD_Y;
-            out.push(Bubble { lines, w: bw, h, right, fill, style, file, pick });
+            out.push(Bubble { lines, w: bw, h, right, fill, style, file, pick, thinking: false });
         }
         if thinking {
-            let dots = ["\u{2022}", "\u{2022} \u{2022}", "\u{2022} \u{2022} \u{2022}"][(now_ms() / 400 % 3) as usize];
-            let style = TextStyle { size: FONT, weight: 600, color: theme.subtext, ..TextStyle::default() };
-            out.push(Bubble { lines: vec![dots.to_string()], w: 46.0, h: LINE_H + 2.0 * BUBBLE_PAD_Y, right: false, fill: Some(faint(theme.text, 0x14)), style, file: None, pick: None });
+            // The answer as it comes, then the dots and what Hermes is at.
+            if !self.live.is_empty() {
+                let style = TextStyle { size: FONT, color: theme.text, ..TextStyle::default() };
+                let room = most - 2.0 * BUBBLE_PAD;
+                let lines: Vec<String> = self.live.lines().flat_map(|l| self.wrap(p, l, &style, room)).collect();
+                let widest = lines.iter().map(|l| p.text_width(l, &style).ceil() + 1.0).fold(0.0_f32, f32::max);
+                let h = lines.len().max(1) as f32 * LINE_H + 2.0 * BUBBLE_PAD_Y;
+                out.push(Bubble { lines, w: (widest + 2.0 * BUBBLE_PAD).min(most).max(28.0), h, right: false, fill: Some(faint(theme.text, 0x1E)), style, file: None, pick: None, thinking: false });
+            }
+            let secs = self.since.map_or(0, |s| s.elapsed().as_secs());
+            let step = if self.step.is_empty() { "Thinking" } else { &self.step };
+            let words = if secs >= 2 { format!("{step}\u{2026}  {secs}s") } else { format!("{step}\u{2026}") };
+            // The words breathe a little while it works.
+            let style = TextStyle { size: 11.5, weight: 500, color: faint(theme.subtext, (0xA0 as f32 + 0x5F as f32 * pulse(0.5)) as u8), ..TextStyle::default() };
+            let line = self.truncate(p, &words, &style, most - 2.0 * BUBBLE_PAD - DOTS_W);
+            let w = (p.text_width(&line, &style).ceil() + 2.0 * BUBBLE_PAD + DOTS_W + 2.0).min(most);
+            out.push(Bubble { lines: vec![line], w, h: LINE_H + 2.0 * BUBBLE_PAD_Y, right: false, fill: Some(faint(theme.text, 0x14)), style, file: None, pick: None, thinking: true });
         }
         out
     }
@@ -827,7 +925,11 @@ impl Panel for CommandPanel {
             self.links.as_ref().and_then(|l| l.tick_ms())
         } else {
             // The thinking dots move while Hermes works.
-            (self.shutdown.is_some() || self.asking > 0).then_some(400)
+            if self.asking > 0 {
+                Some(50)
+            } else {
+                self.shutdown.is_some().then_some(400)
+            }
         }
     }
 
@@ -976,16 +1078,36 @@ impl Panel for CommandPanel {
                 self.push(Entry::Info(format!("Alarm: {what} ({when})")));
                 true
             }
+            AppEvent::HermesProgress { id, progress } => {
+                if *id != self.hermes_id {
+                    return false;
+                }
+                match progress {
+                    super::hermes::Progress::Step(s) => self.step = s.clone(),
+                    super::hermes::Progress::Text(t) => self.live = t.clone(),
+                }
+                self.follow = true;
+                true
+            }
             AppEvent::HermesAnswer { id: _, answer } => {
                 self.asking = self.asking.saturating_sub(1);
+                if self.asking == 0 {
+                    self.step.clear();
+                    self.live.clear();
+                    self.since = None;
+                }
                 match answer {
                     Ok(text) => {
-                        let picks = super::picks::picks(text, &self.named, &self.apps);
+                        let (text, acts) = super::act::take_acts(text);
+                        let picks = super::picks::picks(&text, &self.named, &self.apps);
                         if !picks.text.is_empty() {
                             self.push(Entry::Answer(picks.text));
                         }
                         for f in &picks.rows {
                             self.push(Entry::Pick(f.clone()));
+                        }
+                        for a in acts {
+                            self.act(a, ctx);
                         }
                         if let Some(f) = picks.now {
                             self.launch(&f, ctx);
@@ -1049,6 +1171,19 @@ mod tests {
             Entry::Answer("Tiga ide yang cocok untuk HP:\n\u{2022} Video 15 detik: satu kosakata kaigo per hari, dengan furigana.\n\u{2022} Kuis 3 soal JFT di story, jawabannya besok.\n\u{2022} Testimoni singkat peserta yang lulus SSW pertanian.".into()),
         ];
         crate::ui::painter::shot::tab(PanelId::Ai, |p, area, hits| panel.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture of Hermes at work"]
+    fn picture_hermes_working() {
+        let (tx, _rx) = EventSender::new(windows::Win32::Foundation::HWND::default());
+        let mut panel = CommandPanel::new(tx).in_search();
+        panel.entries = vec![Entry::User("apa nama HP saya? cek riwayat".into())];
+        panel.asking = 1;
+        panel.step = "Looking through past talks \u{00B7} recall: \"HP nama handphone POCO\"".into();
+        panel.live = "POCO X7 Pro (Android 16), terhubung lewat".into();
+        panel.since = Some(Instant::now() - Duration::from_secs(6));
+        crate::ui::painter::shot::tab(PanelId::Search, |p, area, hits| panel.draw(p, area, hits));
     }
 
     #[test]
