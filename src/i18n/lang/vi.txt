@@ -792,3 +792,6 @@ Bounce when an app opens	Nảy khi mở ứng dụng
 Its icon hops until its window is there	Biểu tượng nảy cho đến khi cửa sổ hiện ra
 Dark mode	Chế độ tối
 Keep awake	Giữ máy thức
+Now	Bây giờ
+Plan	Kế hoạch
+System	Hệ thống

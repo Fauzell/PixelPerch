@@ -468,6 +468,8 @@ fn panel_ids(cfg: &Config) -> Vec<PanelId> {
     // The dock's battery opens Windows' quick settings instead.
     let windows_quick = cfg.taskbar.enabled && cfg.taskbar.battery == crate::config::BatteryOpens::Windows;
     let order: Vec<PanelId> = panel_order(&cfg.panels).into_iter().filter(|id| !(windows_quick && *id == PanelId::Controls)).collect();
+    // Grouped, a group's tabs sit together, so the wheel goes through them in turn.
+    let order = if cfg.island.tab_groups { crate::ui::groups::arranged(&order) } else { order };
     if order.is_empty() { vec![PanelId::Music] } else { order }
 }
 
@@ -1118,6 +1120,7 @@ impl App {
         let active = self.active;
         let marker = self.tab_slide.frame(Self::now_ms());
         let order: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
+        let grouped = self.cfg.current.island.tab_groups;
         let popup_kind = self.popups.current(Self::now_ms()).cloned();
         let live = self.panels.iter().find_map(|p| p.live());
         let glow = slim_glow(live.as_ref().map(|l| l.color), self.cfg.current.music.tint);
@@ -1133,8 +1136,13 @@ impl App {
             match size {
                 SizeClass::Expanded => {
                     p.keep_shapes();
-                    let area = draw_tabs(p, full, &order, order[active], marker, &mut hits);
+                    let area = if grouped {
+                        crate::ui::groups::draw_groups(p, full, &order, order[active], &mut hits)
+                    } else {
+                        draw_tabs(p, full, &order, order[active], marker, &mut hits)
+                    };
                     if matches!(update::status(), Status::Ready(_)) {
+                        // As many tabs as before: the groups take as much room.
                         draw_update(p, full, order.len(), &mut hits);
                     }
                     panels[active].draw(p, area, &mut hits);
@@ -2291,7 +2299,8 @@ impl App {
             WM_LBUTTONDOWN => {
                 let (x, y) = self.dip_from_lparam(lparam);
                 // A mouse may drag a tab; a finger swipes between them.
-                if self.size == SizeClass::Expanded && y < TAB_ROW_HEIGHT && !touch::from_finger() {
+                // Grouped tabs keep the groups' order: no dragging.
+                if self.size == SizeClass::Expanded && y < TAB_ROW_HEIGHT && !touch::from_finger() && !self.cfg.current.island.tab_groups {
                     if let Some(Action::SelectTab(id)) = hit_test(&self.hits, x, y).map(|h| h.action.clone()) {
                         self.tab_drag = Some((id, x, false));
                         self.press = None;

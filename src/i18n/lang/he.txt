@@ -793,3 +793,6 @@ Bounce when an app opens	קפיצה כשיישום נפתח
 Its icon hops until its window is there	הסמל קופץ עד שהחלון מופיע
 Dark mode	מצב כהה
 Keep awake	להישאר ער
+Now	עכשיו
+Plan	תכנון
+System	מערכת

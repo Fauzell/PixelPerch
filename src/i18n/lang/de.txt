@@ -792,3 +792,6 @@ Bounce when an app opens	Hüpfen beim Öffnen einer App
 Its icon hops until its window is there	Das Symbol hüpft, bis das Fenster da ist
 Dark mode	Dunkelmodus
 Keep awake	Wach bleiben
+Now	Jetzt
+Plan	Planen
+System	System

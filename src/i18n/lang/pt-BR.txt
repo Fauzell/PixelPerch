@@ -792,3 +792,6 @@ Bounce when an app opens	Pular ao abrir um app
 Its icon hops until its window is there	O ícone pula até a janela aparecer
 Dark mode	Modo escuro
 Keep awake	Manter ativo
+Now	Agora
+Plan	Planejar
+System	Sistema

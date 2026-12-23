@@ -792,3 +792,6 @@ Bounce when an app opens	ऐप खुलने पर उछाल
 Its icon hops until its window is there	विंडो आने तक उसका आइकन उछलता है
 Dark mode	डार्क मोड
 Keep awake	जागृत रखें
+Now	अभी
+Plan	योजना
+System	सिस्टम

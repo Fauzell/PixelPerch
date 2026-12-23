@@ -792,3 +792,6 @@ Bounce when an app opens	Uygulama açılırken zıpla
 Its icon hops until its window is there	Pencere gelene kadar simgesi zıplar
 Dark mode	Koyu mod
 Keep awake	Uyanık tut
+Now	Şimdi
+Plan	Plan
+System	Sistem

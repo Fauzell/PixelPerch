@@ -312,6 +312,12 @@ copies ask the newest release for `update-arm64.json`.
   (`dwData` 0x544D, UTF-16; controls start with "ctl "). The strip parses
   the words. Its magnifier posts `PixelPerch.Search`, which acts as the
   search key (`search_asked` in `app.rs`).
+- **Tabs in five groups** (`[island] tab_groups`, `ui/groups.rs`, owner's
+  fork): Now, Search, Plan, Files and System with labels, and a switch over
+  the open group's tabs. Panels stay one per tab, so everything that opens
+  a tab by its `PanelId` works as before; `panel_ids` puts them in group
+  order and tabs can't be dragged then. A group opens on the tab it showed
+  last (`LAST`, UI thread only).
 - **Pins** are imported from Windows once, then kept in the config.
 - **Grouping** (`matches_pin`): when a pin and a window both name an app id, the
   id alone decides, as on Windows; else the program does. A browser's profiles

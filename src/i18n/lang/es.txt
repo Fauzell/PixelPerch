@@ -792,3 +792,6 @@ Bounce when an app opens	Rebotar al abrir una app
 Its icon hops until its window is there	Su icono salta hasta que aparece la ventana
 Dark mode	Modo oscuro
 Keep awake	Mantener activo
+Now	Ahora
+Plan	Planear
+System	Sistema

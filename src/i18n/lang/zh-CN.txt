@@ -792,3 +792,6 @@ Bounce when an app opens	打开应用时弹跳
 Its icon hops until its window is there	图标会弹跳，直到窗口出现
 Dark mode	深色模式
 Keep awake	保持唤醒
+Now	现在
+Plan	计划
+System	系统

@@ -792,3 +792,6 @@ Bounce when an app opens	アプリを開くときに弾む
 Its icon hops until its window is there	ウィンドウが現れるまでアイコンが弾みます
 Dark mode	ダークモード
 Keep awake	スリープしない
+Now	いま
+Plan	予定
+System	システム

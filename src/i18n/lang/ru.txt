@@ -792,3 +792,6 @@ Bounce when an app opens	Подпрыгивание при запуске
 Its icon hops until its window is there	Значок подпрыгивает, пока не появится окно
 Dark mode	Тёмная тема
 Keep awake	Не засыпать
+Now	Сейчас
+Plan	Планы
+System	Система

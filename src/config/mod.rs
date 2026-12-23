@@ -193,6 +193,9 @@ pub struct IslandCfg {
     pub opacity: Option<f32>,
     /// The closed island stays a thin line while music plays too.
     pub music_line: bool,
+    /// Tabs in five labelled groups (Now, Search, Plan, Files, System), with
+    /// a switch over the group's tabs (`ui/groups.rs`). Off: one icon a tab.
+    pub tab_groups: bool,
     /// While music plays, the closed island is wider and shows the song's
     /// title and artist between the cover and the bars (#47).
     pub music_title: bool,
@@ -252,6 +255,7 @@ impl Default for IslandCfg {
             solid: false,
             opacity: None,
             music_line: false,
+            tab_groups: false,
             music_title: false,
             reserve: false,
             clock_size: CLOCK_SIZE_MIN,

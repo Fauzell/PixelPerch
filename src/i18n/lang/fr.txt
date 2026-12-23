@@ -792,3 +792,6 @@ Bounce when an app opens	Rebondir à l'ouverture d'une app
 Its icon hops until its window is there	Son icône sautille jusqu'à ce que la fenêtre apparaisse
 Dark mode	Mode sombre
 Keep awake	Rester éveillé
+Now	Maintenant
+Plan	Planifier
+System	Système

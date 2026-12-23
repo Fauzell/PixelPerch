@@ -792,3 +792,6 @@ Bounce when an app opens	앱을 열 때 튀어오르기
 Its icon hops until its window is there	창이 나타날 때까지 아이콘이 통통 튑니다
 Dark mode	다크 모드
 Keep awake	절전 안 함
+Now	지금
+Plan	계획
+System	시스템

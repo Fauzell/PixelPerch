@@ -390,6 +390,7 @@ Notifications in the island
 Notifications need your permission
 Notifications: not set up yet: see the Notifications tab
 Notifications: set up
+Now
 Ocean
 Of the words in the island, the dock and Settings
 Off
@@ -454,6 +455,7 @@ PixelPerch isn't in that folder any more
 PixelPerch needs Windows 11, or Windows 10 version 2004 or later.
 PixelPerch's controls on the island, or Windows' quick settings
 PixelPerch's own dock
+Plan
 Player doesn't report progress
 Player to follow
 Point at the closed island, or click it
@@ -564,6 +566,7 @@ Storage
 Sunset
 Support PixelPerch
 Synced lyrics
+System
 System properties
 Tabs
 Task Manager
