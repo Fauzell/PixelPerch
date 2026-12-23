@@ -325,16 +325,24 @@ copies ask the newest release for `update-arm64.json`.
 - **Hermes Agent in the AI tab** (`ai/hermes.rs`, owner's fork): a line
   whose first two words hold none of the tab's command words (exact
   words only: the typo guesses read "cara" as "cari"), or one that starts
-  with `?`, "tanya " or "hermes ", runs `%LOCALAPPDATA%\hermes\bin\hermes.exe
-  -z` on a thread, without a window and without `--yolo`, ended after five
-  minutes. The answer comes as `AppEvent::HermesAnswer`, Markdown marks
+  with `?`, "tanya " or "hermes ", goes to Hermes on a thread, one at a
+  time. First through the gateway's local API (`127.0.0.1`, port and
+  `API_SERVER_KEY` read from `%LOCALAPPDATA%\hermes\.env` at each question,
+  never copied here): `POST /api/sessions/{id}/chat` in one conversation
+  whose id is kept in `data\hermes-session.txt`, so Hermes remembers the
+  talk, searches its sessions and runs its own background review (memories
+  and skills) — `-z` turns that review off. No listener: `hermes gateway
+  ensure`, once, then the API again; still nothing: `hermes -z`, without a
+  window and without `--yolo`. Five minutes at most. "/baru" (`new_talk`)
+  forgets the id; the old talk stays in Hermes. The answer comes as `AppEvent::HermesAnswer`, Markdown marks
   dropped (`plain`). The tab is a talk (`bubbles` in
   `ai/command_panel.rs`): the user's lines in accent bubbles on the right,
   answers on the left, files as rows that open, dots while Hermes thinks,
   a pill field with a round send button; all placed from `area`, never
   from the window's top (it once drew over the tab row). Hermes' own
   memory of the owner (`%LOCALAPPDATA%\hermes\memories`, skill
-  `pribadi/konteks-pemilik`) is outside this repo.
+  `pribadi/konteks-pemilik`, the owner's Claude Code sessions imported
+  with secrets masked) is outside this repo.
 - **Tabs in five groups** (`[island] tab_groups`, `ui/groups.rs`, owner's
   fork): Now, Search, Plan, Files and System with labels, and a switch over
   the open group's tabs. Panels stay one per tab, so everything that opens

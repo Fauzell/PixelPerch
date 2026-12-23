@@ -54,7 +54,7 @@ const INPUT_H: f32 = 32.0;
 const WHEEL_STEP: f32 = 34.0;
 const DANGER: Rgba = Rgba(0xFF, 0x6B, 0x62, 0xFF);
 
-const HELP: &str = "Try: alarm 7 pagi \u{00B7} cari file laporan \u{00B7} shutdown 10 minutes \u{00B7} batal to cancel \u{00B7} anything else goes to Hermes (or start with ?)";
+const HELP: &str = "Try: alarm 7 pagi \u{00B7} cari file laporan \u{00B7} shutdown 10 minutes \u{00B7} batal to cancel \u{00B7} anything else goes to Hermes (or start with ?) \u{00B7} /baru for a new talk";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
@@ -386,6 +386,12 @@ impl CommandPanel {
             return;
         }
         self.input.set("");
+        if commands::new_talk(&text) && super::hermes::exe().is_some() {
+            super::hermes::forget();
+            self.entries.clear();
+            self.push(Entry::Info("New talk with Hermes. The last one stays in Hermes' history.".into()));
+            return;
+        }
         self.push(Entry::User(text.clone()));
         if let Some(prompt) = commands::for_hermes(&text) {
             return self.ask_hermes(prompt.to_string());
@@ -579,7 +585,7 @@ impl CommandPanel {
         if self.entries.is_empty() && self.asking == 0 {
             let st = TextStyle { size: FONT, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
             let lines = if hermes {
-                ["Ask Hermes anything, or try a command:", "alarm 7 pagi  \u{00B7}  cari file laporan  \u{00B7}  shutdown 10 menit"]
+                ["Ask Hermes anything. It remembers this talk; /baru starts a new one.", "alarm 7 pagi  \u{00B7}  cari file laporan  \u{00B7}  shutdown 10 menit"]
             } else {
                 ["Try a command:", "alarm 7 pagi  \u{00B7}  cari file laporan  \u{00B7}  shutdown 10 menit"]
             };

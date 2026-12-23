@@ -339,6 +339,12 @@ pub fn understood(text: &str) -> bool {
     has_phrase(&head, "shut down") || [CANCEL, SHUTDOWN, ALARM, FIND].iter().any(|words| has_any(&head, words))
 }
 
+/// "/baru" and the like: the next question starts a new talk with Hermes.
+pub fn new_talk(text: &str) -> bool {
+    let t = text.trim().to_lowercase();
+    matches!(t.as_str(), "/baru" | "/new" | "/reset" | "baru" | "obrolan baru" | "chat baru" | "percakapan baru" | "new chat")
+}
+
 /// A line meant for Hermes whatever it says: "? ...", "tanya ...", "hermes ...".
 pub fn for_hermes(text: &str) -> Option<&str> {
     let t = text.trim_start();
@@ -393,6 +399,15 @@ mod tests {
     }
     pub(crate) fn now() -> i64 {
         at(13, 0)
+    }
+
+    #[test]
+    fn a_new_talk_is_asked_for_in_so_many_words() {
+        assert!(new_talk("/baru"));
+        assert!(new_talk(" Obrolan baru "));
+        assert!(new_talk("/new"));
+        assert!(!new_talk("baru saja selesai"));
+        assert!(!new_talk("berita baru hari ini"));
     }
 
     #[test]

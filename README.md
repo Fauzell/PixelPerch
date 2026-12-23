@@ -335,7 +335,7 @@ files is sent.
 | Your calendar's service (Google Calendar, Outlook, Todoist) | every half hour, once you pasted its link in Settings, Calendar | a request for that calendar, by its link |
 | Google | only when you pick "Search the web for …" | the words you typed |
 | ExchangeRate-API (open.er-api.com) | when the Search tab opens, at most every 12 hours | a request for the day's rates; nothing you type |
-| Hermes Agent's model provider (owner's fork) | when you send the AI tab a line that isn't one of its commands, or start it with `?` | that line, through your own Hermes Agent and the provider you set up in it |
+| Hermes Agent's model provider (owner's fork) | when you send the AI tab a line that isn't one of its commands, or start it with `?` | that line, through your own Hermes Agent (its local API on 127.0.0.1, or `hermes -z`) and the provider you set up in it; Hermes keeps the talk in its own history |
 
 As with any website, these services see your internet address. The whole
 [privacy page](PRIVACY.md) is short, too.
