@@ -795,3 +795,4 @@ Keep awake	Wach bleiben
 Now	Jetzt
 Plan	Planen
 System	System
+Quiet	Ruhig

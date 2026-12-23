@@ -795,3 +795,4 @@ Keep awake	Rester éveillé
 Now	Maintenant
 Plan	Planifier
 System	Système
+Quiet	Discrète

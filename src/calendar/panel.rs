@@ -37,6 +37,19 @@ const WHEEL_NOTCH: i32 = 120;
 const FIRST_MONTH: i32 = 1990 * 12;
 const LAST_MONTH: i32 = 2060 * 12 + 11;
 
+/// A reminder this many minutes away shows on the closed island.
+const SOON: i64 = 15;
+/// How much of a reminder's words the closed island has room for.
+const SOON_WORDS: usize = 14;
+
+/// "6:00 PM · Call Mum": when, and the start of what.
+fn soon_text(r: &Reminder) -> String {
+    let what = r.what.trim();
+    let short: String = what.chars().take(SOON_WORDS).collect();
+    let more = if what.chars().count() > SOON_WORDS { "…" } else { "" };
+    format!("{} · {}{more}", time_of(r.at.rem_euclid(DAY_MIN) as u16), short.trim_end())
+}
+
 fn month_number(m: Month) -> i32 {
     m.year * 12 + i32::from(m.month) - 1
 }
@@ -553,6 +566,12 @@ impl Panel for CalendarPanel {
         std::mem::take(&mut self.popups)
     }
 
+    /// A reminder coming within `SOON` minutes, for the closed island.
+    fn countdown(&self) -> Option<String> {
+        let now = remind::now();
+        self.reminders.next().find(|r| (now..=now + SOON).contains(&r.at)).map(|r| soon_text(r))
+    }
+
     /// One was said that the user may have missed.
     fn strip_indicator(&self) -> Option<StripIndicator> {
         self.reminders.unseen().then_some(StripIndicator { glyph: GLYPH_BELL, color: MISSED, badge: None })
@@ -619,6 +638,18 @@ mod tests {
         });
         assert_eq!(heights[0], ROW_H);
         assert!(heights[1] > ROW_H + 20.0, "{heights:?}");
+    }
+
+    #[test]
+    fn a_reminder_shows_on_the_closed_island_only_when_it_is_near() {
+        let mut c = CalendarPanel::bare();
+        let now = remind::now();
+        c.reminders.add("Later", now + 90);
+        assert_eq!(c.countdown(), None);
+        c.reminders.add("Ask the landlord about the window", now + 10);
+        let text = c.countdown().unwrap();
+        assert!(text.starts_with(&time_of((now + 10).rem_euclid(DAY_MIN) as u16)), "{text}");
+        assert!(text.ends_with("Ask the landlo…"), "{text}");
     }
 
     #[test]

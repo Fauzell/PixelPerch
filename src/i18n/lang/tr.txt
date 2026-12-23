@@ -795,3 +795,4 @@ Keep awake	Uyanık tut
 Now	Şimdi
 Plan	Plan
 System	Sistem
+Quiet	Sessiz

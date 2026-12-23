@@ -795,3 +795,4 @@ Keep awake	जागृत रखें
 Now	अभी
 Plan	योजना
 System	सिस्टम
+Quiet	शांत

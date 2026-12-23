@@ -795,3 +795,4 @@ Keep awake	Giữ máy thức
 Now	Bây giờ
 Plan	Kế hoạch
 System	Hệ thống
+Quiet	Yên lặng

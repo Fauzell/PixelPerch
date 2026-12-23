@@ -49,7 +49,8 @@ pub fn rest_size(presence: Presence, live: bool, idle: Idle, music_line: bool, m
         (Presence::Slim, _, _) | (_, false, Idle::Line | Idle::Hidden) => SizeClass::Slim,
         (_, true, _) if music_line => SizeClass::Slim,
         (_, true, _) if music_title => SizeClass::Music,
-        (_, false, Idle::Clock) => SizeClass::Idle,
+        // Quiet is the clock's size, drawn without the clock.
+        (_, false, Idle::Clock | Idle::Quiet) => SizeClass::Idle,
         _ => SizeClass::Collapsed,
     }
 }
@@ -224,6 +225,8 @@ mod tests {
         // The thin line, asked for, still wins; and without music nothing changes.
         assert_eq!(rest_size(Presence::Normal, true, Idle::Clock, true, true), SizeClass::Slim);
         assert_eq!(rest_size(Presence::Normal, false, Idle::Pill, false, true), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Quiet, false, true), SizeClass::Idle);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Quiet, false, true), SizeClass::Music);
         assert_eq!(rest_size(Presence::Slim, true, Idle::Clock, false, true), SizeClass::Slim);
     }
 

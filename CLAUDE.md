@@ -312,6 +312,12 @@ copies ask the newest release for `update-arm64.json`.
   (`dwData` 0x544D, UTF-16; controls start with "ctl "). The strip parses
   the words. Its magnifier posts `PixelPerch.Search`, which acts as the
   search key (`search_asked` in `app.rs`).
+- **The quiet island** (`[island] idle = "quiet"`, owner's fork): the
+  clock's small size, black and empty (`quiet_dark`, `dark_of` in `app.rs`)
+  until a tab has a `countdown` or `strip_indicator`; then it takes the
+  theme and shows that without the clock (`draw_quiet`), as the strip has
+  the time. Its catch zone stays as wide as `collapsed_w` (`hot_zone`). The
+  Calendar's `countdown` is a reminder due within `SOON` (15) minutes.
 - **Tabs in five groups** (`[island] tab_groups`, `ui/groups.rs`, owner's
   fork): Now, Search, Plan, Files and System with labels, and a switch over
   the open group's tabs. Panels stay one per tab, so everything that opens

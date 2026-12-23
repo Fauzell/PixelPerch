@@ -476,6 +476,7 @@ Quick
 Quick Controls
 Quick settings
 Quick settings button
+Quiet
 Quit
 RAM
 Rain

@@ -795,3 +795,4 @@ Keep awake	Manter ativo
 Now	Agora
 Plan	Planejar
 System	Sistema
+Quiet	Discreta

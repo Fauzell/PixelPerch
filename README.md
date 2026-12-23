@@ -161,8 +161,10 @@ colour** uses the one you picked in Windows, and **Opacity** sets how much of
 what is behind shows through the island and the dock.
 
 **When nothing is playing**, the closed island can show a clock, a thin line, an
-empty pill, or nothing at all until you point at it (**Hidden**, good for OLED
-screens). That is in **Settings** too.
+empty pill, a small black one that takes its colour only when it has something
+to say (**Quiet**: a running timer, a reminder in the next 15 minutes, a missed
+one or unread notifications), or nothing at all until you point at it
+(**Hidden**, good for OLED screens). That is in **Settings** too.
 
 **The closed clock** can be up to 150% bigger (**Settings, Appearance**), and show
 the weekday, the date or only the time (**Settings, General**). It can also stay

@@ -84,6 +84,10 @@ pub enum Idle {
     Line,
     /// The empty pill.
     Pill,
+    /// A small black pill with nothing on it. It takes the theme's colour
+    /// only while it has something to say: a timer, a reminder coming up,
+    /// a missed one or unread notifications (owner's fork).
+    Quiet,
     /// Nothing at all, over maximised windows too: no part of the screen
     /// stays lit (OLED, #136). The pointer at the top still opens it.
     Hidden,

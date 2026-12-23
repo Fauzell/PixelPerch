@@ -795,3 +795,4 @@ Keep awake	スリープしない
 Now	いま
 Plan	予定
 System	システム
+Quiet	控えめ

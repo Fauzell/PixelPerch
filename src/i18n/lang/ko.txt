@@ -795,3 +795,4 @@ Keep awake	절전 안 함
 Now	지금
 Plan	계획
 System	시스템
+Quiet	조용히

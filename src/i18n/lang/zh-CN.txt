@@ -795,3 +795,4 @@ Keep awake	保持唤醒
 Now	现在
 Plan	计划
 System	系统
+Quiet	安静

@@ -161,6 +161,8 @@ pub struct App {
     tinted: Option<crate::config::Rgba>,
     /// Whether the island is solid now (see `solid_closed`).
     solid_now: bool,
+    /// Whether the quiet island is black now (see `quiet_dark`).
+    dark_now: bool,
     text: TextCache,
     monitor: MonitorInfo,
     monitor_count: usize,
@@ -372,6 +374,42 @@ fn draw_indicator(p: &mut Painter, ind: &crate::panels::StripIndicator, slot: Re
     }
 }
 
+/// The quiet island: nothing at all, or only what it has to say (a timer,
+/// a reminder coming up, a mark for missed ones), without the clock: the
+/// strip above has the time.
+fn draw_quiet(p: &mut Painter, area: RectF, theme: &crate::config::Theme, dot: Option<crate::panels::StripIndicator>, countdown: Option<String>) {
+    let text = countdown.unwrap_or_default();
+    let mark = match &dot {
+        Some(d) => indicator_width(p, d, 12.0) + 2.0,
+        None => 0.0,
+    };
+    if text.is_empty() && mark == 0.0 {
+        return;
+    }
+    let style = TextStyle { size: IDLE_TEXT, weight: 600, color: theme.text, ..TextStyle::default() };
+    let gap = if text.is_empty() || mark == 0.0 { 0.0 } else { IDLE_GAP };
+    let room = (area.w - 2.0 * IDLE_PAD - mark - gap).max(0.0);
+    let tw = if text.is_empty() { 0.0 } else { (p.text_width(&text, &style).ceil() + 1.0).min(room) };
+    let x = area.x + ((area.w - tw - gap - mark) / 2.0).max(IDLE_PAD);
+    if let Some(d) = &dot {
+        draw_indicator(p, d, RectF { x, y: area.y, w: mark - 2.0, h: area.h }, 9.0, theme.accent);
+    }
+    if !text.is_empty() {
+        p.text(&text, RectF { x: x + mark + gap, y: area.y, w: tw, h: area.h }, &style);
+    }
+}
+
+/// Whether the quiet island is black: closed at its small size with
+/// nothing to say. Colour then means something is going on.
+fn quiet_dark(idle: crate::config::Idle, size: SizeClass, says_something: bool) -> bool {
+    idle == crate::config::Idle::Quiet && size == SizeClass::Idle && !says_something
+}
+
+/// `theme` as a plain black island, its words as they were.
+fn dark_of(theme: crate::config::Theme) -> crate::config::Theme {
+    crate::config::Theme { backdrop: crate::config::Backdrop::Solid, tint: crate::config::Rgba(0, 0, 0, 0xFF), tint2: None, ..theme }
+}
+
 /// The closed island with nothing going on: the time, the day (or what is
 /// left of a running timer), and a dot for unread notifications.
 fn draw_idle(p: &mut Painter, area: RectF, theme: &crate::config::Theme, date: ClockDate, dot: Option<crate::panels::StripIndicator>, countdown: Option<String>, scale: f32) {
@@ -546,6 +584,7 @@ impl App {
             visual,
             tinted: None,
             solid_now: false,
+            dark_now: false,
             text: TextCache::default(),
             monitor,
             monitor_count: monitors::enumerate().len(),
@@ -1129,6 +1168,7 @@ impl App {
         let clock_on = self.cfg.current.music.clock;
         let date = self.cfg.current.island.clock_date;
         let clock_scale = self.cfg.current.island.clock_scale();
+        let quiet = self.cfg.current.island.idle == crate::config::Idle::Quiet;
         let panels = &mut self.panels;
         let mut hits = Vec::new();
         let mut shapes = Vec::new();
@@ -1156,7 +1196,12 @@ impl App {
                 }
                 SizeClass::Idle => {
                     let dot = panels.iter().find_map(|p| p.strip_indicator());
-                    draw_idle(p, full, &theme, date, dot, panels.iter().find_map(|p| p.countdown()), clock_scale);
+                    let countdown = panels.iter().find_map(|p| p.countdown());
+                    if quiet {
+                        draw_quiet(p, full, &theme, dot, countdown);
+                    } else {
+                        draw_idle(p, full, &theme, date, dot, countdown, clock_scale);
+                    }
                 }
                 SizeClass::Level | SizeClass::Popup if popup_kind.is_some() => {
                     if let Some(k) = &popup_kind {
@@ -1812,7 +1857,8 @@ impl App {
             },
             None => theme,
         };
-        if self.solid_now { solid_of(theme) } else { theme }
+        let theme = if self.solid_now { solid_of(theme) } else { theme };
+        if self.dark_now { dark_of(theme) } else { theme }
     }
 
     fn set_island_theme(&mut self) {
@@ -1825,9 +1871,12 @@ impl App {
     fn follow_music_colour(&mut self, live: Option<crate::config::Rgba>) {
         let want = music_colour(live, self.cfg.current.music.tint, self.size);
         let solid = solid_closed(self.cfg.current.island.solid, self.size);
-        if want != self.tinted || solid != self.solid_now {
+        let says = self.panels.iter().any(|p| p.countdown().is_some() || p.strip_indicator().is_some());
+        let dark = quiet_dark(self.cfg.current.island.idle, self.size, says);
+        if want != self.tinted || solid != self.solid_now || dark != self.dark_now {
             self.tinted = want;
             self.solid_now = solid;
+            self.dark_now = dark;
             self.set_island_theme();
         }
     }
@@ -2197,7 +2246,15 @@ impl App {
             hover_zone(self.target_rect, self.area.top)
         } else {
             let px = |d: f32| (d * self.monitor.scale).round() as i32;
-            catch_zone(self.target_rect, self.area.top, self.monitor.rect.top, px(BAR_CLEAR_DIP), px(BAR_CATCH_DIP))
+            let island = &self.cfg.current.island;
+            // The quiet island is small, but as easy to reach as the pill.
+            let wider = if island.idle == crate::config::Idle::Quiet && self.size == SizeClass::Idle {
+                px(((island.collapsed_w - island_size_dip(island, SizeClass::Idle).0) / 2.0).max(0.0))
+            } else {
+                0
+            };
+            let rect = RectI { left: self.target_rect.left - wider, right: self.target_rect.right + wider, ..self.target_rect };
+            catch_zone(rect, self.area.top, self.monitor.rect.top, px(BAR_CLEAR_DIP), px(BAR_CATCH_DIP))
         }
     }
 
@@ -2972,6 +3029,16 @@ fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_quiet_island_is_black_only_with_nothing_to_say() {
+        use crate::config::Idle;
+        assert!(quiet_dark(Idle::Quiet, SizeClass::Idle, false));
+        assert!(!quiet_dark(Idle::Quiet, SizeClass::Idle, true));
+        assert!(!quiet_dark(Idle::Quiet, SizeClass::Expanded, false));
+        assert!(!quiet_dark(Idle::Quiet, SizeClass::Music, false));
+        assert!(!quiet_dark(Idle::Clock, SizeClass::Idle, false));
+    }
 
     #[test]
     fn the_cursor_is_looked_at_often_only_near_the_island() {

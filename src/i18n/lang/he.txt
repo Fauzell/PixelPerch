@@ -796,3 +796,4 @@ Keep awake	להישאר ער
 Now	עכשיו
 Plan	תכנון
 System	מערכת
+Quiet	שקטה

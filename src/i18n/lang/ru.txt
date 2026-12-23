@@ -795,3 +795,4 @@ Keep awake	Не засыпать
 Now	Сейчас
 Plan	Планы
 System	Система
+Quiet	Тихая
