@@ -133,7 +133,9 @@ const LIVE_PAD: f32 = 7.0;
 const WM_INPUT: u32 = 0x00FF;
 const WM_POWERBROADCAST: u32 = 0x0218;
 /// Cursor poll while the island is visible: hover dwell and monitor follow.
-const POLL_MS: u32 = 100;
+/// A third of what it was, so a pointer flung at the island opens it as
+/// soon as one in-process (Windhawk) would; one GetCursorPos each time.
+const POLL_MS: u32 = 33;
 /// The cursor looked at this often while it is within `NEAR_DIP` of the
 /// closed island.
 const NEAR_POLL_MS: u32 = 16;
@@ -399,10 +401,28 @@ fn draw_quiet(p: &mut Painter, area: RectF, theme: &crate::config::Theme, dot: O
     }
 }
 
+/// Hermes at work on the closed island: three dots that rise in turn, then
+/// what it is at (owner's fork).
+fn draw_hermes_closed(p: &mut Painter, area: RectF, theme: &crate::config::Theme, text: &str) {
+    const DOTS: f32 = 30.0;
+    let style = TextStyle { size: IDLE_TEXT, weight: 600, color: theme.text, ..TextStyle::default() };
+    let room = (area.w - 2.0 * IDLE_PAD - DOTS).max(0.0);
+    let tw = (p.text_width(text, &style).ceil() + 1.0).min(room);
+    let x = area.x + ((area.w - tw - DOTS) / 2.0).max(IDLE_PAD);
+    let mid = area.y + area.h / 2.0;
+    for k in 0..3 {
+        let lift = crate::ai::command_panel::pulse(k as f32 * 0.22);
+        let a = (0x60 as f32 + 0x9F as f32 * lift) as u8;
+        let d = RectF { x: x + k as f32 * 8.0, y: mid - 2.5 - lift * 3.0, w: 5.0, h: 5.0 };
+        p.round_rect(d, 2.5, crate::config::Rgba(theme.accent.0, theme.accent.1, theme.accent.2, a));
+    }
+    p.text(text, RectF { x: x + DOTS, y: area.y, w: tw, h: area.h }, &style);
+}
+
 /// Whether the quiet island is black: closed, nothing playing and nothing
 /// to say. Colour then means something is going on.
 fn quiet_dark(idle: crate::config::Idle, size: SizeClass, live: bool, says_something: bool) -> bool {
-    idle == crate::config::Idle::Quiet && size == SizeClass::Collapsed && !live && !says_something
+    idle == crate::config::Idle::Quiet && matches!(size, SizeClass::Collapsed | SizeClass::Idle) && !live && !says_something
 }
 
 
@@ -1001,7 +1021,24 @@ impl App {
     fn rest_size(&self) -> SizeClass {
         let island = &self.cfg.current.island;
         let wide_music = island.music_title || (self.cfg.current.music.lyrics && self.cfg.current.music.closed_lyrics);
-        rest_size(self.presence, self.is_live(), island.idle, island.music_line, wide_music)
+        let size = rest_size(self.presence, self.is_live(), island.idle, island.music_line, wide_music);
+        // Quiet: a small pill while nothing goes on, as wide as before once
+        // something does (owner's fork).
+        if island.idle == crate::config::Idle::Quiet && size == SizeClass::Collapsed && !self.is_live() && !self.says_something() {
+            SizeClass::Idle
+        } else {
+            size
+        }
+    }
+
+    /// A timer, Hermes at work, a reminder or unread notifications.
+    fn says_something(&self) -> bool {
+        self.panels.iter().any(|p| p.countdown().is_some() || p.strip_indicator().is_some())
+    }
+
+    /// Hermes is at work: the closed island's dots move.
+    fn hermes_working(&self) -> bool {
+        self.panels.iter().any(|p| p.countdown().is_some_and(|c| c.starts_with("Hermes")))
     }
 
     /// Whether music started or ended while closed, for another size, or to
@@ -1174,6 +1211,7 @@ impl App {
         let date = self.cfg.current.island.clock_date;
         let clock_scale = self.cfg.current.island.clock_scale();
         let quiet = self.cfg.current.island.idle == crate::config::Idle::Quiet;
+        let fullscreen_clock = self.presence == Presence::FullscreenClock;
         let panels = &mut self.panels;
         let mut hits = Vec::new();
         let mut shapes = Vec::new();
@@ -1199,6 +1237,8 @@ impl App {
                         p.round_rect(full, full.h / 2.0, c);
                     }
                 }
+                // Quiet and nothing going on: the small pill shows nothing.
+                SizeClass::Idle if quiet && !fullscreen_clock => {}
                 SizeClass::Idle => {
                     let dot = panels.iter().find_map(|p| p.strip_indicator());
                     draw_idle(p, full, &theme, date, dot, panels.iter().find_map(|p| p.countdown()), clock_scale);
@@ -1227,6 +1267,10 @@ impl App {
                 }
                 // A popup on its way out has nothing left to show.
                 SizeClass::Level | SizeClass::Popup => {}
+                SizeClass::Collapsed | SizeClass::Music if quiet && panels.iter().any(|p| p.countdown().is_some_and(|c| c.starts_with("Hermes"))) => {
+                    let text = panels.iter().filter_map(|p| p.countdown()).find(|c| c.starts_with("Hermes")).unwrap_or_default();
+                    draw_hermes_closed(p, full, &theme, &text);
+                }
                 SizeClass::Collapsed | SizeClass::Music if quiet => {
                     let dot = panels.iter().find_map(|p| p.strip_indicator());
                     draw_quiet(p, full, &theme, dot, panels.iter().find_map(|p| p.countdown()));
@@ -1373,7 +1417,7 @@ impl App {
     /// minute: when idle, or beside the music (#57).
     fn shows_clock(&self) -> bool {
         let live = self.panels.iter().any(|p| p.live().is_some());
-        self.size == SizeClass::Idle
+        (self.size == SizeClass::Idle && (self.cfg.current.island.idle != crate::config::Idle::Quiet || self.presence == Presence::FullscreenClock))
             || (matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && live && live_middle(self.size, self.cfg.current.music.clock) == LiveMiddle::Clock)
     }
 
@@ -1394,6 +1438,10 @@ impl App {
             if self.shows_clock() {
                 let counting = self.panels.iter().any(|p| p.countdown().is_some());
                 SetTimer(Some(self.hwnd()), TIMER_IDLE, if counting { COUNTDOWN_MS } else { clock::delay_now() }, None);
+            } else if self.size != SizeClass::Expanded && !self.size.is_popup() && self.says_something() {
+                // Quiet and closed: what is said changes (a countdown, Hermes'
+                // dots, which move quickly).
+                SetTimer(Some(self.hwnd()), TIMER_IDLE, if self.hermes_working() { 50 } else { COUNTDOWN_MS }, None);
             } else {
                 let _ = KillTimer(Some(self.hwnd()), TIMER_IDLE);
             }
@@ -2265,7 +2313,11 @@ impl App {
             hover_zone(self.target_rect, self.area.top)
         } else {
             let px = |d: f32| (d * self.monitor.scale).round() as i32;
-            catch_zone(self.target_rect, self.area.top, self.monitor.rect.top, px(BAR_CLEAR_DIP), px(BAR_CATCH_DIP))
+            // The small quiet pill catches the pointer as wide as the island
+            // it grows into: an easy target, however small it looks.
+            let quiet_pill = self.size == SizeClass::Idle && self.cfg.current.island.idle == crate::config::Idle::Quiet;
+            let target = if quiet_pill { island_rect(self.area, self.monitor.scale, &self.cfg.current.island, SizeClass::Collapsed) } else { self.target_rect };
+            catch_zone(target, self.area.top, self.monitor.rect.top, px(BAR_CLEAR_DIP), px(BAR_CATCH_DIP))
         }
     }
 

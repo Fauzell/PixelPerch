@@ -313,9 +313,16 @@ impl Field {
     pub fn draw(&self, p: &mut Painter, r: RectF, hint: &str, size: f32) {
         let mut drawn = self.drawn.borrow_mut();
         drawn.area = r;
-        if self.text.is_empty() && !self.active() {
+        if self.text.is_empty() {
+            // The hint stays until something is typed, as in macOS' fields,
+            // with the caret at its start while typing.
             drawn.scroll = 0.0;
             p.text(hint, r, &TextStyle { size, color: p.theme.subtext, ..TextStyle::default() });
+            if self.active() {
+                let caret = RectF { x: r.x, y: r.y + (r.h - CARET_H) / 2.0, w: 1.5, h: CARET_H };
+                let c = p.theme.text;
+                p.round_rect(caret, 0.75, c);
+            }
             return;
         }
         let st = TextStyle { size, color: p.theme.text, ellipsis: false, ..TextStyle::default() };

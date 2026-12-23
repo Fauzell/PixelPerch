@@ -225,7 +225,8 @@ impl TextBox {
             p.round_rect(RectF { x, y: origin.1 + y, w: CARET_W, h }, CARET_W / 2.0, theme.text);
         }
         p.pop_clip();
-        if self.text().is_empty() && !self.keys.active() {
+        // The hint stays until something is typed, as in macOS' fields.
+        if self.text().is_empty() {
             p.text(hint, RectF { h: size * 1.4, ..r }, &TextStyle { color: theme.subtext, ..st });
         }
     }

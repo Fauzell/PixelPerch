@@ -57,8 +57,10 @@ const DOTS_W: f32 = 34.0;
 const PULSE_MS: f32 = 1100.0;
 
 /// 0 to 1 and back, once a `PULSE_MS`, `lag` of a turn behind.
-fn pulse(lag: f32) -> f32 {
-    let t = (now_ms() as f32 % PULSE_MS) / PULSE_MS - lag;
+pub fn pulse(lag: f32) -> f32 {
+    // The remainder in whole milliseconds first: today's time in an f32 is
+    // two minutes coarse, which held the dots still.
+    let t = (now_ms() % PULSE_MS as u128) as f32 / PULSE_MS - lag;
     0.5 - 0.5 * (t * std::f32::consts::TAU).cos()
 }
 
@@ -66,6 +68,8 @@ fn now_ms() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
 }
 const INPUT_H: f32 = 32.0;
+/// How far bubbles fade at an edge they are scrolled under.
+const EDGE_FADE: f32 = 18.0;
 const WHEEL_STEP: f32 = 34.0;
 const DANGER: Rgba = Rgba(0xFF, 0x6B, 0x62, 0xFF);
 
@@ -248,6 +252,29 @@ impl CommandPanel {
     /// Hermes is still at it.
     pub fn busy(&self) -> bool {
         self.asking > 0
+    }
+
+    /// The last thing asked in the talk, when there is a talk to go back to.
+    pub fn last_asked(&self) -> Option<&str> {
+        self.entries.iter().rev().find_map(|e| match e {
+            Entry::User(t) => Some(t.as_str()),
+            _ => None,
+        })
+    }
+
+    /// Hermes' last answer, for a popup while the island is closed.
+    pub fn last_answer(&self) -> Option<&str> {
+        self.entries.iter().rev().find_map(|e| match e {
+            Entry::Answer(t) => Some(t.as_str()),
+            _ => None,
+        })
+    }
+
+    /// Back to the talk from Search, asking nothing new.
+    pub fn resume(&mut self, ctx: &Ctx) {
+        self.mode = Mode::Commands;
+        self.follow = true;
+        self.input.keys.focus(ctx.hwnd);
     }
 
     /// What Hermes is at, for the closed island.
@@ -737,7 +764,10 @@ impl CommandPanel {
             self.scroll = max;
         }
         self.scroll = self.scroll.clamp(0.0, max);
-        p.push_clip(list);
+        // Bubbles scrolled under the header or toward the field fade there
+        // instead of being cut off.
+        let (fade_top, fade_bottom) = (if self.scroll > 0.5 { EDGE_FADE } else { 0.0 }, if self.scroll < max - 0.5 { EDGE_FADE } else { 0.0 });
+        p.push_fade(list, fade_top, fade_bottom);
         let mut y = list.y - self.scroll;
         for b in &bubbles {
             if y + b.h >= list.y && y <= list.y + list.h {
@@ -780,7 +810,7 @@ impl CommandPanel {
             }
             y += b.h + BUBBLE_GAP;
         }
-        p.pop_clip();
+        p.pop_fade();
     }
 
     /// Each entry as a bubble: its rows, size and look. Files and short notes
@@ -1178,7 +1208,11 @@ mod tests {
     fn picture_hermes_working() {
         let (tx, _rx) = EventSender::new(windows::Win32::Foundation::HWND::default());
         let mut panel = CommandPanel::new(tx).in_search();
-        panel.entries = vec![Entry::User("apa nama HP saya? cek riwayat".into())];
+        panel.entries = vec![
+            Entry::User("atur pixelperch".into()),
+            Entry::Answer("Bisa. PixelPerch punya beberapa pengaturan yang sering diubah: tema island, urutan tab, tombol pintas, dan perilaku dock. Mau saya set apa dulu: tema (gelap/terang), bahasa UI, atau GPU/rendering? Kalau mau saya pilihkan sendiri, saya akan pakai tema default + GPU otomatis.".into()),
+            Entry::User("apa nama HP saya? cek riwayat".into()),
+        ];
         panel.asking = 1;
         panel.step = "Looking through past talks \u{00B7} recall: \"HP nama handphone POCO\"".into();
         panel.live = "POCO X7 Pro (Android 16), terhubung lewat".into();

@@ -125,7 +125,17 @@ pub struct SearchPanel {
     clips_read: Option<std::time::SystemTime>,
     /// What was opened, how often, and after which words.
     uses: Uses,
+    /// When the island closed on the talk: opened again soon, the talk shows.
+    left_talk: Option<std::time::Instant>,
+    /// The island is open on this tab.
+    open: bool,
+    /// "Hermes answered", for a closed island.
+    popups: Vec<crate::popups::PopupKind>,
 }
+
+/// How long the talk with Hermes stays up while the island is closed, as
+/// Raycast keeps its state for a while (owner's fork).
+const KEEP_TALK: std::time::Duration = std::time::Duration::from_secs(90);
 
 /// Texts copied lately, from the clipboard tab's history: never those kept
 /// private (owner's fork).
@@ -313,17 +323,32 @@ impl SearchPanel {
     }
 
     /// The talk shows: what was typed goes to Hermes with what was found.
+    /// Nothing typed: back to the talk as it was.
     fn ask(&mut self, words: &str, ctx: &Ctx) {
         let named = crate::ai::picks::worth_naming(&self.found);
         let Some(talk) = self.talk.as_mut() else { return };
         self.field.release();
         self.field.text.clear();
         self.talking = true;
-        talk.submit_from_search(words.to_string(), named, ctx);
+        if words.trim().is_empty() {
+            talk.resume(ctx);
+        } else {
+            talk.submit_from_search(words.to_string(), named, ctx);
+        }
+    }
+
+    /// While nothing is typed: the way back to the talk with Hermes, first.
+    fn with_talk_row(&self, mut found: Vec<Found>) -> Vec<Found> {
+        if let Some(q) = self.talk.as_ref().and_then(|t| t.last_asked()) {
+            let q: String = q.split_whitespace().collect::<Vec<_>>().join(" ");
+            found.insert(0, Found { name: format!("Hermes: \u{201C}{q}\u{201D}"), detail: "Continue the talk".into(), target: Target::Ask(String::new()) });
+        }
+        found
     }
 
     fn back_to_results(&mut self, ctx: &mut Ctx) {
         self.talking = false;
+        self.left_talk = None;
         if let Some(t) = self.talk.as_mut() {
             t.on_close(ctx);
         }
@@ -349,7 +374,7 @@ impl SearchPanel {
         self.failed = false;
         // The same result stays selected when better ones come in above it.
         let was = self.found.get(self.selected).filter(|_| self.selected > 0).cloned();
-        self.found = if self.shows_recent() { self.recent.list().to_vec() } else { self.with_ask(with_windows(self.ranked(), &self.windows)) };
+        self.found = if self.shows_recent() { self.with_talk_row(self.recent.list().to_vec()) } else { self.with_ask(with_windows(self.ranked(), &self.windows)) };
         self.selected = was.and_then(|w| self.found.iter().position(|f| *f == w)).unwrap_or(0);
         // Draw brings the selected one into view.
         self.seen = usize::MAX;
@@ -570,7 +595,12 @@ impl Panel for SearchPanel {
         PanelId::Search
     }
 
+    fn take_popups(&mut self) -> Vec<crate::popups::PopupKind> {
+        std::mem::take(&mut self.popups)
+    }
+
     fn on_open(&mut self, ctx: &mut Ctx) {
+        self.open = true;
         let shell = self.shell.get_or_insert_with(|| Shell::start(ctx.tx.clone()));
         // Apps may have been installed since; the old list serves meanwhile.
         shell.apps();
@@ -585,6 +615,9 @@ impl Panel for SearchPanel {
             self.uses = Uses::load(data_dir().join("search-uses.json"));
         }
         self.read_clips();
+        if !self.talking && self.left_talk.take().is_some_and(|at| at.elapsed() < KEEP_TALK) && self.talk.as_ref().is_some_and(|t| t.last_asked().is_some()) {
+            self.talking = true;
+        }
         self.refresh();
         if self.talking
             && let Some(t) = self.talk.as_mut()
@@ -594,9 +627,14 @@ impl Panel for SearchPanel {
     }
 
     fn on_close(&mut self, ctx: &mut Ctx) {
+        self.open = false;
         if let Some(t) = self.talk.as_mut() {
             t.on_close(ctx);
-            // Back on the results next time, unless Hermes is still answering.
+            // Back on the results next time, unless Hermes is still answering
+            // or the island opens again soon.
+            if self.talking {
+                self.left_talk = Some(std::time::Instant::now());
+            }
             self.talking &= t.busy();
         }
         self.field.release();
@@ -825,7 +863,20 @@ impl Panel for SearchPanel {
 
     fn on_event(&mut self, e: &AppEvent, ctx: &mut Ctx) -> bool {
         // Alarms, files found and Hermes' answers, also while the results show.
-        let talked = self.talk.as_mut().is_some_and(|t| t.on_event(e, ctx)) && self.talking;
+        let heard = self.talk.as_mut().is_some_and(|t| t.on_event(e, ctx));
+        let talked = heard && self.talking;
+        if heard
+            && !self.open
+            && matches!(e, AppEvent::HermesAnswer { .. })
+            && let Some(answer) = self.talk.as_ref().and_then(|t| t.last_answer())
+        {
+            // Answered while the island was closed: say so, and show the
+            // talk when it opens next.
+            let line: String = answer.lines().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(90).collect();
+            self.popups.push(crate::popups::PopupKind::Note { glyph: GLYPH_ASK, title: "Hermes answered".into(), detail: line });
+            self.left_talk = Some(std::time::Instant::now());
+            self.talking = false;
+        }
         let AppEvent::Search(news) = e else { return talked };
         match news {
             News::Apps(list) => {

@@ -16,6 +16,7 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT,
     D2D1_STROKE_STYLE_PROPERTIES, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1DeviceContext5, ID2D1SvgDocument, ID2D1LinearGradientBrush, ID2D1PathGeometry, ID2D1RenderTarget, ID2D1SolidColorBrush,
     D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
+    D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1, ID2D1Brush,
 };
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_GRADIENT_STOP};
 use windows::Win32::Graphics::DirectWrite::{
@@ -291,6 +292,42 @@ impl Painter<'_> {
         let Some(brush) = self.gradient(c, alpha, Vector2 { x: r.x, y: r.y }, Vector2 { x: r.x, y: r.y + r.h }) else { return };
         let rr = D2D1_ROUNDED_RECT { rect: d2d_rect(r), radiusX: radius, radiusY: radius };
         unsafe { self.ctx.FillRoundedRectangle(&rr, &brush) }
+    }
+
+    /// Clips drawing to `r` like `push_clip`, and what is drawn fades out
+    /// over its last `top` DIPs at the top and `bottom` at the bottom: a list
+    /// scrolled under an edge goes soft there instead of being cut. End with
+    /// `pop_fade`.
+    pub fn push_fade(&mut self, r: RectF, top: f32, bottom: f32) {
+        let h = r.h.max(1.0);
+        let stop = |position: f32, a: f32| D2D1_GRADIENT_STOP { position, color: D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a } };
+        let (t, b) = ((top / h).clamp(0.0, 0.5), (bottom / h).clamp(0.0, 0.5));
+        let stops = [stop(0.0, if t > 0.0 { 0.0 } else { 1.0 }), stop(t, 1.0), stop(1.0 - b, 1.0), stop(1.0, if b > 0.0 { 0.0 } else { 1.0 })];
+        unsafe {
+            let rt: &ID2D1RenderTarget = &self.ctx;
+            let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { x: r.x, y: r.y }, endPoint: Vector2 { x: r.x, y: r.y + h } };
+            let brush: Option<ID2D1Brush> = rt
+                .CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)
+                .ok()
+                .and_then(|s| self.ctx.CreateLinearGradientBrush(&props, None, &s).ok())
+                .and_then(|b| b.cast().ok());
+            let params = D2D1_LAYER_PARAMETERS1 {
+                contentBounds: d2d_rect(r),
+                geometricMask: std::mem::ManuallyDrop::new(None),
+                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskTransform: Matrix3x2 { m11: 1.0, m22: 1.0, ..Matrix3x2::default() },
+                opacity: 1.0,
+                opacityBrush: std::mem::ManuallyDrop::new(brush),
+                layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+            };
+            self.ctx.PushLayer(&params, None);
+            // The layer holds its own reference to the brush.
+            drop(std::mem::ManuallyDrop::into_inner(params.opacityBrush));
+        }
+    }
+
+    pub fn pop_fade(&mut self) {
+        unsafe { self.ctx.PopLayer() }
     }
 
     /// Clips drawing to `r` until `pop_clip`.
