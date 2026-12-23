@@ -1210,7 +1210,8 @@ impl Host {
             return;
         }
         let next = match at {
-            Some(px) if self.cfg.zoom => lens::Lens { at: px as f32 / b.monitor.scale, on: true, ..b.lens },
+            // No zoom while Windows' "Animation effects" is off.
+            Some(px) if self.cfg.zoom && crate::ui::hover::animations_on() => lens::Lens { at: px as f32 / b.monitor.scale, on: true, ..b.lens },
             _ => lens::Lens { on: false, ..b.lens },
         };
         if next == b.lens {

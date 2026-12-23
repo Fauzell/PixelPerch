@@ -270,6 +270,17 @@ impl SearchPanel {
         self.want_icons();
     }
 
+    /// The same, for results that come in late (files, windows): the
+    /// selected row stays selected even when it was the first, so Enter
+    /// never opens something that moved in under it a moment ago.
+    fn refresh_late(&mut self) {
+        let was = self.found.get(self.selected).cloned();
+        self.refresh();
+        if let Some(i) = was.and_then(|w| self.found.iter().position(|f| *f == w)) {
+            self.selected = i;
+        }
+    }
+
     /// Asks which windows the apps found have open, once for each app while
     /// Search is open.
     fn want_windows(&mut self) {
@@ -616,12 +627,12 @@ impl Panel for SearchPanel {
                 }
                 self.no_files = paths.is_none();
                 self.files = paths.clone().unwrap_or_default();
-                self.refresh();
+                self.refresh_late();
             }
             News::Windows(list) => {
                 // Ones asked for before Search closed are out of date.
                 self.windows.extend(list.iter().filter(|(id, _)| self.windows_asked.contains(id)).cloned());
-                self.refresh();
+                self.refresh_late();
             }
             News::Icon { of, size, pixels } => match upload_pbgra(ctx.dev, size.0, size.1, pixels) {
                 Ok(bmp) => {

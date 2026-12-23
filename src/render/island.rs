@@ -304,6 +304,13 @@ impl IslandVisual {
         self.pace = pace.clamp(0.25, 4.0);
     }
 
+    /// The pace animations take: the quickest while Windows' "Animation
+    /// effects" is off, so nothing glides or bounces then (Apple HIG Motion,
+    /// WCAG 2.3.3).
+    fn pace(&self) -> f32 {
+        if crate::ui::hover::animations_on() { self.pace } else { 0.25 }
+    }
+
     pub fn set_theme(&mut self, t: &Theme) -> Result<()> {
         let c = &self.dev_compositor;
         match t.backdrop {
@@ -359,7 +366,7 @@ impl IslandVisual {
         self.seen = seen;
         // Coming back is quick: a popup or the open island is on its way.
         let ms = if !animate { 1 } else if seen { SEEN_IN_MS } else { SEEN_OUT_MS };
-        self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(&self.dev_compositor, self.pace, if seen { 1.0 } else { 0.0 }, ms)?)
+        self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(&self.dev_compositor, self.pace(), if seen { 1.0 } else { 0.0 }, ms)?)
     }
 
     /// Sets the island's size, its offset inside the window and its corner
@@ -400,11 +407,11 @@ impl IslandVisual {
         }
 
         let batch = c.CreateScopedBatch(CompositionBatchTypes::Animation)?;
-        self.island.StartAnimation(&HSTRING::from("Size"), &spring2(c, self.pace, size)?)?;
-        self.island.StartAnimation(&HSTRING::from("Offset"), &spring3(c, self.pace, off3)?)?;
-        self.geometry.StartAnimation(&HSTRING::from("Size"), &spring2(c, self.pace, geo_size)?)?;
-        self.geometry.StartAnimation(&HSTRING::from("Offset"), &spring2(c, self.pace, geo_off)?)?;
-        self.geometry.StartAnimation(&HSTRING::from("CornerRadius"), &spring2(c, self.pace, r)?)?;
+        self.island.StartAnimation(&HSTRING::from("Size"), &spring2(c, self.pace(), size)?)?;
+        self.island.StartAnimation(&HSTRING::from("Offset"), &spring3(c, self.pace(), off3)?)?;
+        self.geometry.StartAnimation(&HSTRING::from("Size"), &spring2(c, self.pace(), geo_size)?)?;
+        self.geometry.StartAnimation(&HSTRING::from("Offset"), &spring2(c, self.pace(), geo_off)?)?;
+        self.geometry.StartAnimation(&HSTRING::from("CornerRadius"), &spring2(c, self.pace(), r)?)?;
         batch.End()?;
 
         let hwnd = self.hwnd;
@@ -445,7 +452,7 @@ impl IslandVisual {
         let c = &self.dev_compositor;
         let opacity = HSTRING::from("Opacity");
         let Some(r) = r else {
-            return self.bar.StartAnimation(&opacity, &fade(c, self.pace, 0.0, if animate { HIGHLIGHT_FADE_MS } else { 1 })?);
+            return self.bar.StartAnimation(&opacity, &fade(c, self.pace(), 0.0, if animate { HIGHLIGHT_FADE_MS } else { 1 })?);
         };
         let off = Vector3 { x: r.x, y: r.y, z: 0.0 };
         let size = Vector2 { x: r.w, y: r.h };
@@ -477,7 +484,7 @@ impl IslandVisual {
         let Some(r) = r else {
             if self.hl_on {
                 self.hl_on = false;
-                self.hl.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace, 0.0, fade_ms)?)?;
+                self.hl.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace(), 0.0, fade_ms)?)?;
             }
             return Ok(());
         };
@@ -486,15 +493,15 @@ impl IslandVisual {
         let off = Vector3 { x: r.x, y: r.y, z: 0.0 };
         let size = Vector2 { x: r.w, y: r.h };
         if self.hl_on && glide {
-            self.hl.StartAnimation(&HSTRING::from("Offset"), &spring3(c, self.pace, off)?)?;
-            self.hl.StartAnimation(&HSTRING::from("Size"), &spring2(c, self.pace, size)?)?;
+            self.hl.StartAnimation(&HSTRING::from("Offset"), &spring3(c, self.pace(), off)?)?;
+            self.hl.StartAnimation(&HSTRING::from("Size"), &spring2(c, self.pace(), size)?)?;
         } else {
             self.hl.SetOffset(off)?;
             self.hl.SetSize(size)?;
             self.hl.StartAnimation(&HSTRING::from("Offset"), &at_once3(c, off)?)?;
             self.hl.StartAnimation(&HSTRING::from("Size"), &at_once2(c, size)?)?;
             if !self.hl_on {
-                self.hl.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace, 1.0, fade_ms)?)?;
+                self.hl.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace(), 1.0, fade_ms)?)?;
             }
             self.hl_on = true;
         }
@@ -508,8 +515,8 @@ impl IslandVisual {
         let c = &self.dev_compositor;
         let to = Vector3 { x: by.x, y: by.y, z: 0.0 };
         let batch = c.CreateScopedBatch(CompositionBatchTypes::Animation)?;
-        self.root.StartAnimation(&HSTRING::from("Offset"), &spring3(c, self.pace, to)?)?;
-        self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace, opacity, SLIDE_FADE_MS)?)?;
+        self.root.StartAnimation(&HSTRING::from("Offset"), &spring3(c, self.pace(), to)?)?;
+        self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace(), opacity, SLIDE_FADE_MS)?)?;
         batch.End()?;
         if notify {
             let hwnd = self.hwnd;
@@ -533,11 +540,11 @@ impl IslandVisual {
         if open {
             self.root.SetOpacity(0.0)?;
             self.root.SetScale(small)?;
-            self.root.StartAnimation(&HSTRING::from("Scale"), &spring3(c, self.pace, Vector3 { x: 1.0, y: 1.0, z: 1.0 })?)?;
-            self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace, 1.0, POP_IN_MS)?)
+            self.root.StartAnimation(&HSTRING::from("Scale"), &spring3(c, self.pace(), Vector3 { x: 1.0, y: 1.0, z: 1.0 })?)?;
+            self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace(), 1.0, POP_IN_MS)?)
         } else {
-            self.root.StartAnimation(&HSTRING::from("Scale"), &spring3(c, self.pace, small)?)?;
-            self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace, 0.0, POP_OUT_MS)?)
+            self.root.StartAnimation(&HSTRING::from("Scale"), &spring3(c, self.pace(), small)?)?;
+            self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace(), 0.0, POP_OUT_MS)?)
         }
     }
 

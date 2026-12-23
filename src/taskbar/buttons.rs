@@ -603,7 +603,8 @@ impl Host {
             TaskClick::Launch => {
                 self.launch_group(&group);
                 // Only an app that starts hops, not one opening one more window.
-                if self.cfg.bounce && group.windows.is_empty() {
+                // No hops while Windows' "Animation effects" is off.
+                if self.cfg.bounce && group.windows.is_empty() && crate::ui::hover::animations_on() {
                     self.start_bounce(i, group.key.clone());
                 }
             }
