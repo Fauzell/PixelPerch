@@ -26,8 +26,30 @@ use crate::ui::textbox::TextBox;
 
 const PAD: f32 = 12.0;
 const HEADER_H: f32 = 22.0;
-const LINE_H: f32 = 14.0;
-const FONT: f32 = 11.5;
+const LINE_H: f32 = 16.0;
+const FONT: f32 = 12.0;
+/// The talk's bubbles: corner, inner padding, and the space between two.
+const BUBBLE_R: f32 = 12.0;
+const BUBBLE_PAD: f32 = 10.0;
+const BUBBLE_PAD_Y: f32 = 5.0;
+const BUBBLE_GAP: f32 = 6.0;
+/// Room for a file's icon in front of its name.
+const FILE_ICON_W: f32 = 18.0;
+
+/// One entry of the talk as drawn.
+struct Bubble {
+    lines: Vec<String>,
+    w: f32,
+    h: f32,
+    right: bool,
+    fill: Option<Rgba>,
+    style: TextStyle,
+    file: Option<PathBuf>,
+}
+
+fn now_ms() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
+}
 const INPUT_H: f32 = 32.0;
 const WHEEL_STEP: f32 = 34.0;
 const DANGER: Rgba = Rgba(0xFF, 0x6B, 0x62, 0xFF);
@@ -485,207 +507,184 @@ impl CommandPanel {
 
     fn draw_commands(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
-        p.text(
-            "Commands",
-            RectF {
-                x: area.x + PAD,
-                y: 2.0,
-                w: 220.0,
-                h: 20.0,
-            },
-            &TextStyle {
-                size: 13.0,
-                weight: 600,
-                color: theme.text,
-                ..TextStyle::default()
-            },
-        );
+        let hermes = super::hermes::exe().is_some();
+        let left = area.x + PAD;
+        let width = area.w - 2.0 * PAD;
 
-        let link = RectF {
-            x: area.x + area.w - PAD - 52.0,
-            y: 1.0,
-            w: 52.0,
-            h: 20.0,
-        };
-        p.round_rect(link, 10.0, faint(theme.text, 0x1C));
+        // Header: who answers, and the way to the old assistant tiles.
+        let head = RectF { x: left, y: area.y + 2.0, w: width, h: HEADER_H };
+        let dot = RectF { x: head.x, y: head.y + (HEADER_H - 7.0) / 2.0, w: 7.0, h: 7.0 };
+        let live = if self.asking > 0 { theme.accent } else { faint(theme.text, if hermes { 0x99 } else { 0x40 }) };
+        p.round_rect(dot, 3.5, live);
+        let title = if hermes { "Hermes" } else { "Commands" };
+        p.text(
+            title,
+            RectF { x: head.x + 13.0, y: head.y, w: 200.0, h: HEADER_H },
+            &TextStyle { size: 12.5, weight: 600, color: theme.text, ..TextStyle::default() },
+        );
+        let link = RectF { x: head.x + head.w - 56.0, y: head.y + 1.0, w: 56.0, h: HEADER_H - 2.0 };
+        p.round_rect(link, link.h / 2.0, faint(theme.text, 0x18));
         p.text(
             "Links",
             link,
-            &TextStyle {
-                size: 10.0,
-                weight: 600,
-                color: theme.text,
-                align: Align::Center,
-                ..TextStyle::default()
-            },
+            &TextStyle { size: 10.5, weight: 600, color: theme.subtext, align: Align::Center, ..TextStyle::default() },
         );
-        hits.push(HitRegion {
-            rect: link,
-            action: Action::Cmd(CmdAction::ModeLinks),
-            drag: false,
-        });
+        hits.push(HitRegion { rect: link, action: Action::Cmd(CmdAction::ModeLinks), drag: false });
 
+        // A running shutdown or alarm stays in sight above the talk.
         let banner: Option<(String, bool)> = if let Some(s) = &self.shutdown {
-            let left = s.deadline.saturating_duration_since(Instant::now());
-            Some((
-                format!(
-                    "Shutdown in {} \u{2014} say \"batal\" to cancel.",
-                    fmt_countdown(left)
-                ),
-                true,
-            ))
-        } else if let Some(a) = &self.alarm {
-            Some((format!("Alarm: {} at {}", a.what, a.when), false))
+            let left_t = s.deadline.saturating_duration_since(Instant::now());
+            Some((format!("Shutdown in {} \u{2014} say \"batal\" to cancel.", fmt_countdown(left_t)), true))
         } else {
-            None
+            self.alarm.as_ref().map(|a| (format!("Alarm: {} at {}", a.what, a.when), false))
         };
+        let mut top = head.y + HEADER_H + 6.0;
         if let Some((text, danger)) = banner {
-            let r = RectF {
-                x: area.x + PAD,
-                y: 24.0,
-                w: area.w - 2.0 * PAD,
-                h: 18.0,
-            };
-            let fill = faint(if danger { DANGER } else { theme.accent }, 0x24);
-            p.round_rect(r, 9.0, fill);
-            let st = TextStyle {
-                size: 10.5,
-                weight: 600,
-                color: if danger { DANGER } else { theme.text },
-                ..TextStyle::default()
-            };
-            let text = self.truncate(p, &text, &st, r.w - 16.0);
-            p.text(
-                &text,
-                RectF {
-                    x: r.x + 8.0,
-                    y: r.y + 2.0,
-                    w: r.w - 16.0,
-                    h: r.h - 2.0,
-                },
-                &st,
-            );
+            let r = RectF { x: left, y: top, w: width, h: 20.0 };
+            p.round_rect(r, 10.0, faint(if danger { DANGER } else { theme.accent }, 0x26));
+            let st = TextStyle { size: 10.5, weight: 600, color: if danger { DANGER } else { theme.text }, ..TextStyle::default() };
+            let text = self.truncate(p, &text, &st, r.w - 20.0);
+            p.text(&text, RectF { x: r.x + 10.0, y: r.y, w: r.w - 20.0, h: r.h }, &st);
+            top += 26.0;
         }
 
-        self.list_rect = RectF {
-            x: area.x + PAD,
-            y: 46.0,
-            w: area.w - 2.0 * PAD,
-            h: 100.0,
+        // The field at the bottom: a pill, and a round button beside it.
+        let input_y = area.y + area.h - INPUT_H - 6.0;
+        let pill = RectF { x: left, y: input_y, w: width - INPUT_H - 8.0, h: INPUT_H };
+        p.round_rect(pill, INPUT_H / 2.0, faint(theme.text, if self.input.keys.active() { 0x22 } else { 0x16 }));
+        let hint = if self.asking > 0 {
+            "Hermes is thinking\u{2026}"
+        } else if hermes {
+            "Ask Hermes or type a command\u{2026}"
+        } else {
+            "Type a command\u{2026}"
         };
+        let field = RectF { x: pill.x + 14.0, y: pill.y, w: pill.w - 28.0, h: pill.h };
+        self.input.draw(p, field, hint, FONT);
+        let btn = RectF { x: pill.x + pill.w + 8.0, y: input_y, w: INPUT_H, h: INPUT_H };
+        let (glyph, action, fill) = if self.shutdown.is_some() {
+            ('\u{E711}', CmdAction::CancelShutdown, DANGER)
+        } else if self.alarm.is_some() && self.input.text().trim().is_empty() {
+            ('\u{E711}', CmdAction::CancelAlarm, faint(theme.text, 0x40))
+        } else {
+            ('\u{E724}', CmdAction::Send, theme.accent)
+        };
+        p.round_rect(btn, INPUT_H / 2.0, fill);
+        p.icon(glyph, btn, 13.0, Rgba(0xFF, 0xFF, 0xFF, 0xFF));
+        hits.push(HitRegion { rect: btn, action: Action::Cmd(action), drag: false });
+
+        // The talk: the user's lines on the right, answers on the left.
+        self.list_rect = RectF { x: left, y: top, w: width, h: (input_y - 8.0 - top).max(LINE_H) };
         let list = self.list_rect;
-        let colors = [Style::User, Style::Info, Style::Error, Style::File].map(|s| (s, self.color(&theme, s)));
-        let style_of = move |s: Style| TextStyle {
-            size: FONT,
-            weight: if matches!(s, Style::User | Style::Error) { 600 } else { 400 },
-            color: colors.iter().find(|(k, _)| *k == s).map_or(theme.text, |(_, c)| *c),
-            ..TextStyle::default()
-        };
-        // Long lines go on below; a file's path stays one clickable line.
-        let mut lines = Vec::new();
-        for line in self.lines() {
-            if line.file.is_some() {
-                lines.push(line);
-                continue;
+        if self.entries.is_empty() && self.asking == 0 {
+            let st = TextStyle { size: FONT, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
+            let lines = if hermes {
+                ["Ask Hermes anything, or try a command:", "alarm 7 pagi  \u{00B7}  cari file laporan  \u{00B7}  shutdown 10 menit"]
+            } else {
+                ["Try a command:", "alarm 7 pagi  \u{00B7}  cari file laporan  \u{00B7}  shutdown 10 menit"]
+            };
+            let mid = list.y + list.h / 2.0 - LINE_H;
+            for (i, l) in lines.iter().enumerate() {
+                p.text(l, RectF { x: list.x, y: mid + i as f32 * (LINE_H + 4.0), w: list.w, h: LINE_H + 2.0 }, &st);
             }
-            for text in self.wrap(p, &line.text, &style_of(line.style), list.w) {
-                lines.push(Line { text, style: line.style, file: None });
-            }
+            return;
         }
-        let total = lines.len() as f32 * LINE_H;
+        let bubbles = self.bubbles(p, &theme, list.w);
+        let total: f32 = bubbles.iter().map(|b| b.h + BUBBLE_GAP).sum();
         let max = (total - list.h).max(0.0);
         if self.follow {
             self.scroll = max;
         }
         self.scroll = self.scroll.clamp(0.0, max);
-
         p.push_clip(list);
-        let start = (self.scroll / LINE_H).floor() as usize;
-        let room = (list.h / LINE_H) as usize + 1;
-        for (i, line) in lines.into_iter().enumerate().skip(start).take(room) {
-            let y = list.y + i as f32 * LINE_H - self.scroll;
-            let style = style_of(line.style);
-            let r = RectF {
-                x: list.x,
-                y,
-                w: list.w,
-                h: LINE_H,
-            };
-            let text = self.truncate(p, &line.text, &style, list.w);
-            p.text(&text, r, &style);
-            if let Some(path) = &line.file {
-                hits.push(HitRegion {
-                    rect: r,
-                    action: Action::Cmd(CmdAction::Open(path.clone())),
-                    drag: false,
-                });
+        let mut y = list.y - self.scroll;
+        for b in &bubbles {
+            if y + b.h >= list.y && y <= list.y + list.h {
+                let x = if b.right { list.x + list.w - b.w } else { list.x };
+                let r = RectF { x, y, w: b.w, h: b.h };
+                if let Some(fill) = b.fill {
+                    p.round_rect(r, BUBBLE_R.min(b.h / 2.0), fill);
+                }
+                let pad = if b.fill.is_some() { BUBBLE_PAD } else { 0.0 };
+                let icon = if b.file.is_some() { FILE_ICON_W } else { 0.0 };
+                if b.file.is_some() {
+                    p.icon('\u{E8A5}', RectF { x: r.x + pad - 2.0, y: r.y, w: 14.0, h: r.h }, 12.0, theme.subtext);
+                }
+                for (i, line) in b.lines.iter().enumerate() {
+                    let lr = RectF { x: r.x + pad + icon, y: r.y + BUBBLE_PAD_Y + i as f32 * LINE_H, w: b.w - 2.0 * pad - icon, h: LINE_H };
+                    p.text(line, lr, &b.style);
+                }
+                if let Some(path) = &b.file {
+                    hits.push(HitRegion { rect: r, action: Action::Cmd(CmdAction::Open(path.clone())), drag: false });
+                }
             }
+            y += b.h + BUBBLE_GAP;
         }
         p.pop_clip();
+    }
 
-        let y = 152.0;
-        let field = RectF {
-            x: area.x + PAD,
-            y,
-            w: area.w - 2.0 * PAD - 48.0,
-            h: INPUT_H,
-        };
-        let hint = if self.asking > 0 {
-            "Hermes is thinking\u{2026}"
-        } else if super::hermes::exe().is_some() {
-            "Ask Hermes or type a command\u{2026}"
-        } else {
-            "Type a command\u{2026}"
-        };
-        self.input.draw(p, field, hint, FONT);
-
-        let btn = RectF {
-            x: area.x + area.w - PAD - 40.0,
-            y,
-            w: 40.0,
-            h: INPUT_H,
-        };
-        let (label, action, danger) = if self.shutdown.is_some() {
-            ("Cancel", CmdAction::CancelShutdown, true)
-        } else if self.alarm.is_some() {
-            ("Cancel", CmdAction::CancelAlarm, false)
-        } else {
-            ("Send", CmdAction::Send, false)
-        };
-        p.round_rect(
-            btn,
-            8.0,
-            faint(if danger { DANGER } else { theme.accent }, 0x33),
-        );
-        p.text(
-            label,
-            btn,
-            &TextStyle {
-                size: 10.5,
-                weight: 600,
-                color: if danger { DANGER } else { theme.text },
-                align: Align::Center,
-                ..TextStyle::default()
-            },
-        );
-        hits.push(HitRegion {
-            rect: btn,
-            action: Action::Cmd(action),
-            drag: false,
-        });
+    /// Each entry as a bubble: its rows, size and look. Files and short notes
+    /// have no bubble of their own; the user's lines go right, in the accent.
+    fn bubbles(&self, p: &Painter, theme: &crate::config::Theme, w: f32) -> Vec<Bubble> {
+        let most = (w * 0.82).floor();
+        let mut out = Vec::new();
+        let thinking = self.asking > 0;
+        let entries: Vec<&Entry> = self.entries.iter().collect();
+        for e in entries {
+            let (text, right, fill, color, weight, file) = match e {
+                Entry::User(t) => (t.clone(), true, Some(faint(theme.accent, 0x5C)), theme.text, 500, None),
+                Entry::Answer(t) => (t.clone(), false, Some(faint(theme.text, 0x1E)), theme.text, 400, None),
+                Entry::Info(t) if t.starts_with("Hermes is thinking") => continue,
+                Entry::Info(t) => (t.clone(), false, None, theme.subtext, 400, None),
+                Entry::Error(t) => (t.clone(), false, Some(faint(DANGER, 0x22)), DANGER, 500, None),
+                Entry::File(path) => (
+                    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string()),
+                    false,
+                    Some(faint(theme.text, 0x0E)),
+                    theme.text,
+                    400,
+                    Some(path.clone()),
+                ),
+            };
+            let style = TextStyle { size: FONT, weight, color, ..TextStyle::default() };
+            let pad = if fill.is_some() { BUBBLE_PAD } else { 0.0 };
+            let icon = if file.is_some() { FILE_ICON_W } else { 0.0 };
+            let room = most - 2.0 * pad - icon;
+            let mut lines = Vec::new();
+            for l in text.lines() {
+                if file.is_some() {
+                    lines.push(self.truncate(p, l, &style, room));
+                } else {
+                    lines.extend(self.wrap(p, l, &style, room));
+                }
+            }
+            if lines.is_empty() {
+                lines.push(String::new());
+            }
+            let widest = lines.iter().map(|l| p.text_width(l, &style).ceil() + 1.0).fold(0.0_f32, f32::max);
+            let bw = if fill.is_some() { (widest + 2.0 * pad + icon).min(most).max(28.0) } else { widest.min(w) };
+            let h = lines.len() as f32 * LINE_H + 2.0 * BUBBLE_PAD_Y;
+            out.push(Bubble { lines, w: bw, h, right, fill, style, file });
+        }
+        if thinking {
+            let dots = ["\u{2022}", "\u{2022} \u{2022}", "\u{2022} \u{2022} \u{2022}"][(now_ms() / 400 % 3) as usize];
+            let style = TextStyle { size: FONT, weight: 600, color: theme.subtext, ..TextStyle::default() };
+            out.push(Bubble { lines: vec![dots.to_string()], w: 46.0, h: LINE_H + 2.0 * BUBBLE_PAD_Y, right: false, fill: Some(faint(theme.text, 0x14)), style, file: None });
+        }
+        out
     }
 
     fn draw_links(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         let back = RectF {
-            x: area.x + area.w - PAD - 52.0,
-            y: 1.0,
-            w: 52.0,
-            h: 20.0,
+            x: area.x + area.w - PAD - 56.0,
+            y: area.y + 3.0,
+            w: 56.0,
+            h: HEADER_H - 2.0,
         };
-        p.round_rect(back, 10.0, faint(theme.text, 0x1C));
+        p.round_rect(back, back.h / 2.0, faint(theme.text, 0x18));
         p.text(
-            "Cmd",
+            if super::hermes::exe().is_some() { "Hermes" } else { "Cmd" },
             back,
             &TextStyle {
                 size: 10.0,
@@ -705,9 +704,9 @@ impl CommandPanel {
                 p,
                 RectF {
                     x: area.x,
-                    y: 24.0,
+                    y: area.y + HEADER_H + 4.0,
                     w: area.w,
-                    h: (area.h - 24.0).max(0.0),
+                    h: (area.h - HEADER_H - 4.0).max(0.0),
                 },
                 hits,
             );
@@ -746,7 +745,8 @@ impl Panel for CommandPanel {
         if self.mode == Mode::Links {
             self.links.as_ref().and_then(|l| l.tick_ms())
         } else {
-            self.shutdown.is_some().then_some(250)
+            // The thinking dots move while Hermes works.
+            (self.shutdown.is_some() || self.asking > 0).then_some(400)
         }
     }
 
@@ -937,6 +937,21 @@ impl Panel for CommandPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "a picture of the AI tab with Hermes"]
+    fn picture_ai_hermes() {
+        let (tx, _rx) = EventSender::new(windows::Win32::Foundation::HWND::default());
+        let mut panel = CommandPanel::new(tx);
+        panel.entries = vec![
+            Entry::User("cari file laporan".into()),
+            Entry::Info("Found 1:".into()),
+            Entry::File(PathBuf::from(r"C:\Users\me\Documents\laporan-desember.docx")),
+            Entry::User("Apa ide konten singkat untuk promosi KISI NIHON minggu ini?".into()),
+            Entry::Answer("Tiga ide yang cocok untuk HP:\n\u{2022} Video 15 detik: satu kosakata kaigo per hari, dengan furigana.\n\u{2022} Kuis 3 soal JFT di story, jawabannya besok.\n\u{2022} Testimoni singkat peserta yang lulus SSW pertanian.".into()),
+        ];
+        crate::ui::painter::shot::tab(PanelId::Ai, |p, area, hits| panel.draw(p, area, hits));
+    }
 
     #[test]
     fn a_countdown_is_readable() {

@@ -328,7 +328,13 @@ copies ask the newest release for `update-arm64.json`.
   with `?`, "tanya " or "hermes ", runs `%LOCALAPPDATA%\hermes\bin\hermes.exe
   -z` on a thread, without a window and without `--yolo`, ended after five
   minutes. The answer comes as `AppEvent::HermesAnswer`, Markdown marks
-  dropped (`plain`), and the list wraps long lines.
+  dropped (`plain`). The tab is a talk (`bubbles` in
+  `ai/command_panel.rs`): the user's lines in accent bubbles on the right,
+  answers on the left, files as rows that open, dots while Hermes thinks,
+  a pill field with a round send button; all placed from `area`, never
+  from the window's top (it once drew over the tab row). Hermes' own
+  memory of the owner (`%LOCALAPPDATA%\hermes\memories`, skill
+  `pribadi/konteks-pemilik`) is outside this repo.
 - **Tabs in five groups** (`[island] tab_groups`, `ui/groups.rs`, owner's
   fork): Now, Search, Plan, Files and System with labels, and a switch over
   the open group's tabs. Panels stay one per tab, so everything that opens
