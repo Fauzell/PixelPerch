@@ -43,6 +43,9 @@ pub struct IslandVisual {
     geometry: CompositionRoundedRectangleGeometry,
     backdrop: SpriteVisual,
     tint: SpriteVisual,
+    /// Black over the theme's colour, faded in and out so the quiet island
+    /// glides between black and colour (owner's fork).
+    cover: SpriteVisual,
     content: SpriteVisual,
     /// What holds the highlight; the content goes back above it.
     hl_layer: ContainerVisual,
@@ -102,6 +105,8 @@ const POP_OUT_MS: i64 = 120;
 const AT_ONCE: TimeSpan = TimeSpan { duration: 10_000 };
 /// A sliding dock's fade.
 const SLIDE_FADE_MS: i64 = 200;
+/// Black to colour and back on the quiet island.
+const DARK_MS: i64 = 350;
 
 /// Puts a property somewhere at once. Setting it plainly is ignored while a
 /// spring still moves it, even after `StopAnimation`: it stays wherever the
@@ -195,6 +200,10 @@ impl IslandVisual {
         backdrop.SetRelativeSizeAdjustment(full)?;
         let tint = c.CreateSpriteVisual()?;
         tint.SetRelativeSizeAdjustment(full)?;
+        let cover = c.CreateSpriteVisual()?;
+        cover.SetRelativeSizeAdjustment(full)?;
+        cover.SetBrush(&c.CreateColorBrushWithColor(color(Rgba(0, 0, 0, 0xFF)))?)?;
+        cover.SetOpacity(0.0)?;
         let content = c.CreateSpriteVisual()?;
         let hl_layer = c.CreateContainerVisual()?;
         let hl = c.CreateSpriteVisual()?;
@@ -209,6 +218,7 @@ impl IslandVisual {
         let kids = island.Children()?;
         kids.InsertAtTop(&backdrop)?;
         kids.InsertAtTop(&tint)?;
+        kids.InsertAtTop(&cover)?;
         kids.InsertAtTop(&hl_layer)?;
         kids.InsertAtTop(&content)?;
         let bars = c.CreateContainerVisual()?;
@@ -252,6 +262,7 @@ impl IslandVisual {
             geometry,
             backdrop,
             tint,
+            cover,
             content,
             hl,
             hl_geo,
@@ -552,6 +563,17 @@ impl IslandVisual {
     pub fn set_content_opacity(&self, v: f32) -> Result<()> {
         self.content.StopAnimation(&HSTRING::from("Opacity"))?;
         self.content.SetOpacity(v)
+    }
+
+    /// Glides the island to black (`on`) or back to its theme's colour, eased
+    /// as a Mac's animations are.
+    pub fn set_dark(&self, on: bool) -> Result<()> {
+        let c = &self.dev_compositor;
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        let ease = c.CreateCubicBezierEasingFunction(Vector2 { x: 0.25, y: 0.1 }, Vector2 { x: 0.25, y: 1.0 })?;
+        a.InsertKeyFrameWithEasingFunction(1.0, if on { 1.0 } else { 0.0 }, &ease)?;
+        a.SetDuration(TimeSpan { duration: ((DARK_MS as f32 * self.pace()) as i64).max(1) * 10_000 })?;
+        self.cover.StartAnimation(&HSTRING::from("Opacity"), &a)
     }
 
     /// Fades the content layer to `to` over `duration_ms`, after `delay_ms`.

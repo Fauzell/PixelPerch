@@ -313,8 +313,11 @@ copies ask the newest release for `update-arm64.json`.
   the words. Its magnifier posts `PixelPerch.Search`, which acts as the
   search key (`search_asked` in `app.rs`).
 - **The quiet island** (`[island] idle = "quiet"`, owner's fork): the
-  pill's full size (the owner wants the room kept filled), black with a thin rim (`QUIET_TINT`, `QUIET_RIM`:
-  black alone vanished into the strip) and empty (`quiet_dark`, `dark_of` in `app.rs`)
+  pill's full size (the owner wants the room kept filled), black and empty
+  (`quiet_dark` in `app.rs`; no rim, as the owner asked). Black is a
+  layer over the theme's colour (`cover`, `set_dark` in `render/island.rs`)
+  faded over `DARK_MS` (350) with a Mac-like ease, so it glides to colour
+  as the island opens and back as it shrinks. It doesn't cover shoulders.
   until a tab has a `countdown` or `strip_indicator`; then it takes the
   theme and shows that without the clock (`draw_quiet`), as the strip has
   the time. The

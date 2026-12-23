@@ -384,8 +384,6 @@ fn draw_quiet(p: &mut Painter, area: RectF, theme: &crate::config::Theme, dot: O
         None => 0.0,
     };
     if text.is_empty() && mark == 0.0 {
-        let rim = RectF { x: area.x + 0.5, y: area.y + 0.5, w: area.w - 1.0, h: area.h - 1.0 };
-        p.round_rect_stroke(rim, rim.h / 2.0, 1.0, QUIET_RIM);
         return;
     }
     let style = TextStyle { size: IDLE_TEXT, weight: 600, color: theme.text, ..TextStyle::default() };
@@ -407,15 +405,6 @@ fn quiet_dark(idle: crate::config::Idle, size: SizeClass, live: bool, says_somet
     idle == crate::config::Idle::Quiet && size == SizeClass::Collapsed && !live && !says_something
 }
 
-/// The quiet island is black, as a phone's Dynamic Island.
-const QUIET_TINT: crate::config::Rgba = crate::config::Rgba(0, 0, 0, 0xFF);
-/// Its thin rim: black alone vanished into the near-black strip above it.
-const QUIET_RIM: crate::config::Rgba = crate::config::Rgba(0xFF, 0xFF, 0xFF, 0x30);
-
-/// `theme` as a plain black island, its words as they were.
-fn dark_of(theme: crate::config::Theme) -> crate::config::Theme {
-    crate::config::Theme { backdrop: crate::config::Backdrop::Solid, tint: QUIET_TINT, tint2: None, ..theme }
-}
 
 /// The closed island with nothing going on: the time, the day (or what is
 /// left of a running timer), and a dot for unread notifications.
@@ -1507,6 +1496,9 @@ impl App {
         if let Err(e) = self.place(self.rest_size(), true) {
             log::debug(&format!("collapse failed: {e}"));
         }
+        // Black comes back while it shrinks, not after.
+        let live = self.panels.iter().find_map(|p| p.live()).filter(|l| l.art.is_some()).map(|l| l.color);
+        self.follow_music_colour(live);
         if self.cursor_inside() {
             self.dwell.block_until_leave();
         } else {
@@ -1863,8 +1855,7 @@ impl App {
             },
             None => theme,
         };
-        let theme = if self.solid_now { solid_of(theme) } else { theme };
-        if self.dark_now { dark_of(theme) } else { theme }
+        if self.solid_now { solid_of(theme) } else { theme }
     }
 
     fn set_island_theme(&mut self) {
@@ -1879,11 +1870,16 @@ impl App {
         let solid = solid_closed(self.cfg.current.island.solid, self.size);
         let says = self.panels.iter().any(|p| p.countdown().is_some() || p.strip_indicator().is_some());
         let dark = quiet_dark(self.cfg.current.island.idle, self.size, self.is_live(), says);
-        if want != self.tinted || solid != self.solid_now || dark != self.dark_now {
+        if want != self.tinted || solid != self.solid_now {
             self.tinted = want;
             self.solid_now = solid;
-            self.dark_now = dark;
             self.set_island_theme();
+        }
+        if dark != self.dark_now {
+            self.dark_now = dark;
+            if let Err(e) = self.visual.set_dark(dark) {
+                log::debug(&format!("dark failed: {e}"));
+            }
         }
     }
 
