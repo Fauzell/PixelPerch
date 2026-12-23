@@ -18,6 +18,8 @@ use crate::ui::painter::{Painter, TextStyle};
 
 const WHEEL_STEP: f32 = 48.0;
 const CARET_W: f32 = 1.5;
+/// How far left of the text the caret may stand.
+const CARET_ROOM: f32 = 2.5;
 /// Selections longer than this many lines are drawn up to there.
 const MAX_LINES: usize = 64;
 
@@ -92,6 +94,18 @@ impl TextBox {
             return false;
         }
         self.point(x, y, held(VK_SHIFT) && self.keys.has_keyboard());
+        true
+    }
+
+    /// As `press`, also for a press up to `(dx, dy)` outside the text, as on
+    /// the padding of the pill around it: that counts as its nearest edge.
+    pub fn press_near(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> bool {
+        let a = self.area;
+        let near = RectF { x: a.x - dx, y: a.y - dy, w: a.w + 2.0 * dx, h: a.h + 2.0 * dy };
+        if !near.contains(x, y) {
+            return false;
+        }
+        self.point(x.clamp(a.x, a.x + a.w), y.clamp(a.y, a.y + a.h - 0.5), held(VK_SHIFT) && self.keys.has_keyboard());
         true
     }
 
@@ -212,7 +226,9 @@ impl TextBox {
             self.scroll = into_view(self.scroll, y, y + h, r.h);
         }
         self.scroll = self.scroll.min(self.height().unwrap_or(0.0) - r.h).max(0.0);
-        p.push_clip(r);
+        // A little room on the left: the caret stands just before the
+        // first letter, not over it.
+        p.push_clip(RectF { x: r.x - CARET_ROOM, w: r.w + CARET_ROOM, ..r });
         let origin = (r.x, r.y - self.scroll);
         if self.keys.active() {
             for s in self.selected_lines(&lines, origin) {
@@ -221,7 +237,7 @@ impl TextBox {
         }
         p.draw_lines(&lines, origin.0, origin.1, theme.text);
         if let Some((x, y, h)) = caret.filter(|_| self.keys.active()) {
-            let x = (origin.0 + x).min(r.x + r.w - CARET_W);
+            let x = (origin.0 + x - CARET_W - 0.5).clamp(r.x - CARET_ROOM, r.x + r.w - CARET_W);
             p.round_rect(RectF { x, y: origin.1 + y, w: CARET_W, h }, CARET_W / 2.0, theme.text);
         }
         p.pop_clip();

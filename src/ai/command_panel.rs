@@ -727,7 +727,10 @@ impl CommandPanel {
         } else {
             "Type a command\u{2026}"
         };
-        let field = RectF { x: pill.x + 14.0, y: pill.y, w: pill.w - 28.0, h: pill.h };
+        // One line, in the middle of the pill: the words sit where the eye
+        // expects them, not at its top.
+        let line = FONT * 1.4;
+        let field = RectF { x: pill.x + 14.0, y: pill.y + (pill.h - line) / 2.0, w: pill.w - 28.0, h: line };
         self.input.draw(p, field, hint, FONT);
         let btn = RectF { x: pill.x + pill.w + 8.0, y: input_y, w: INPUT_H, h: INPUT_H };
         let (glyph, action, fill) = if self.shutdown.is_some() {
@@ -975,7 +978,7 @@ impl Panel for CommandPanel {
         if self.mode == Mode::Links {
             return self.links.as_mut().is_some_and(|l| l.on_press(x, y, ctx));
         }
-        if self.input.press(x, y) {
+        if self.input.press_near(x, y, 14.0, (INPUT_H - FONT * 1.4) / 2.0) {
             self.input.keys.focus(ctx.hwnd);
             return true;
         }
