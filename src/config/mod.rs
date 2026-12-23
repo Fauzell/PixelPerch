@@ -498,11 +498,15 @@ pub struct NotificationsCfg {
     /// Pops up also for apps whose banners are off in Windows, so they
     /// show only on the island (#24).
     pub without_banners: bool,
+    /// Listed in the tab, but nothing pops up (from the tray menu).
+    pub quiet: bool,
+    /// Popups name the app only, not the title or the message.
+    pub hide_content: bool,
 }
 
 impl Default for NotificationsCfg {
     fn default() -> Self {
-        Self { enabled: true, muted_apps: Vec::new(), without_banners: false }
+        Self { enabled: true, muted_apps: Vec::new(), without_banners: false, quiet: false, hide_content: false }
     }
 }
 

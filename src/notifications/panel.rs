@@ -60,6 +60,13 @@ enum Access {
 /// Items that should pop up: new since the last list, not muted, and only
 /// after the first list (what was already there at start isn't news).
 /// `banner`: whether Windows lets the item's app show banners.
+/// The popup for a new notification; `hide`: the app's name only, so what
+/// it says is not on show for whoever is looking at the screen.
+pub fn popup_for(i: &NotifItem, hide: bool) -> PopupKind {
+    let (title, body) = if hide { ("New notification".to_string(), String::new()) } else { (i.title.clone(), i.body.clone()) };
+    PopupKind::Notification { app: i.app.clone(), title, body, aumid: i.aumid.clone() }
+}
+
 pub fn new_popups<'a>(known: &HashSet<u32>, items: &'a [NotifItem], muted: &[String], primed: bool, banner: &dyn Fn(&NotifItem) -> bool) -> Vec<&'a NotifItem> {
     if !primed {
         return Vec::new();
@@ -163,8 +170,9 @@ impl NotifPanel {
         let items = &kept[..];
         let known: HashSet<u32> = self.store.items.iter().map(|i| i.id).collect();
         let fresh = new_popups(&known, items, &ctx.cfg.notifications.muted_apps, self.primed, &|i| banners.contains(&i.id));
-        if ctx.cfg.popups.notifications {
-            self.popups.extend(fresh.iter().map(|i| PopupKind::Notification { app: i.app.clone(), title: i.title.clone(), body: i.body.clone(), aumid: i.aumid.clone() }));
+        let n = &ctx.cfg.notifications;
+        if ctx.cfg.popups.notifications && !n.quiet {
+            self.popups.extend(fresh.iter().map(|i| popup_for(i, n.hide_content)));
         }
         self.unread = unread_after(self.unread, fresh.len(), self.is_open);
         let ids: HashSet<u32> = items.iter().map(|i| i.id).collect();
@@ -456,6 +464,15 @@ fn tick_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_popups_name_only_the_app() {
+        let i = NotifItem { title: "Rina".into(), body: "kode OTP 1234".into(), ..n(1, "WhatsApp") };
+        let PopupKind::Notification { app, title, body, .. } = popup_for(&i, true) else { panic!() };
+        assert_eq!((app.as_str(), title.as_str(), body.as_str()), ("WhatsApp", "New notification", ""));
+        let PopupKind::Notification { title, body, .. } = popup_for(&i, false) else { panic!() };
+        assert_eq!((title.as_str(), body.as_str()), ("Rina", "kode OTP 1234"));
+    }
 
     fn n(id: u32, app: &str) -> NotifItem {
         NotifItem { id, aumid: String::new(), app: app.into(), title: "t".into(), body: String::new(), at_ms: id as i64 }

@@ -79,6 +79,7 @@ const TIMER_SHOT: usize = 9;
 const SHOT_WAIT_MS: u32 = 450;
 const GLYPH_UPDATE: char = '\u{E896}';
 const GLYPH_BELL_OFF: char = '\u{E7ED}';
+const GLYPH_BELL: char = '\u{EA8F}';
 /// Windows have settled after another one came to the front.
 const TIMER_SETTLE: usize = 11;
 const SETTLE_MS: u32 = 400;
@@ -103,6 +104,11 @@ const REST_MS: u32 = 15_000;
 const ACCENT_WAIT_MS: u32 = 300;
 /// One-shot timer for the next synced lyric line on the closed island.
 const TIMER_LYRIC: usize = 18;
+/// A fullscreen app hides the island: on the hour and half hour it peeks
+/// out with the time for a moment, then goes again.
+const TIMER_PEEK: usize = 19;
+const TIMER_PEEK_END: usize = 20;
+const PEEK_MS: u32 = 4_000;
 /// The pointer moving over a scrolling tab wakes its bar this often at most (ms).
 const BAR_WAKE_MS: u64 = 500;
 const AREA_AGAIN_MS: u32 = 400;
@@ -188,6 +194,10 @@ pub struct App {
     poll_ms: u32,
     tracking_leave: bool,
     collapse_pending: bool,
+    /// Pinned from the tray menu: leaving it doesn't close the island.
+    keep_open: bool,
+    /// Peeking out over a fullscreen app until then (`now_ms`); 0: not.
+    peek_until: u64,
     panels: Vec<Box<dyn Panel>>,
     active: usize,
     hits: Vec<HitRegion>,
@@ -280,6 +290,17 @@ fn shape_of(island: &crate::config::IslandCfg, size: SizeClass, scale: f32) -> (
 /// Whether the island brings its window in front of other topmost windows
 /// at `size`: open or with a popup, a top bar shown since (a dock sliding
 /// out, Windows' taskbar) would cover it, but never over a game (#37).
+/// Milliseconds to the next hour or half hour on the local clock (at least 1 s).
+fn till_half_hour() -> u32 {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    half_hour_from(t.wMinute as u32, t.wSecond as u32, t.wMilliseconds as u32)
+}
+
+fn half_hour_from(minute: u32, second: u32, ms: u32) -> u32 {
+    let into = (minute % 30) * 60_000 + second * 1000 + ms;
+    (30 * 60_000 - into).max(1000)
+}
+
 fn comes_to_front(size: SizeClass, game_holds_screen: bool) -> bool {
     !game_holds_screen && (size == SizeClass::Expanded || size.is_popup())
 }
@@ -627,6 +648,8 @@ impl App {
             poll_ms: POLL_MS,
             tracking_leave: false,
             collapse_pending: false,
+            keep_open: false,
+            peek_until: 0,
             panels,
             active: 0,
             hits: Vec::new(),
@@ -2074,7 +2097,20 @@ impl App {
         let cfg = &self.cfg.current.island;
         let screen = self.monitor.rect;
         let (fullscreen, maximized) = foreground::screen_state(&foreground::app_windows(screen), screen);
-        presence(fullscreen, maximized, cfg)
+        let p = presence(fullscreen, maximized, cfg);
+        if p == Presence::Hidden && Self::now_ms() < self.peek_until { Presence::FullscreenClock } else { p }
+    }
+
+    /// Hidden for a fullscreen app: arms the next peek (on the hour or half
+    /// hour); otherwise none is wanted.
+    fn arm_peek(&self) {
+        unsafe {
+            if self.presence == Presence::Hidden {
+                SetTimer(Some(self.hwnd()), TIMER_PEEK, till_half_hour(), None);
+            } else if self.peek_until == 0 {
+                let _ = KillTimer(Some(self.hwnd()), TIMER_PEEK);
+            }
+        }
     }
 
     fn on_foreground(&mut self) {
@@ -2114,6 +2150,7 @@ impl App {
         }
         let _ = self.visual.set_bars(None);
         self.apply_visibility();
+        self.arm_peek();
     }
 
     /// Cursor poll: hover dwell opens the island; follows the cursor across
@@ -2206,6 +2243,35 @@ impl App {
             TrayCommand::Restart => self.restart(),
             TrayCommand::Quit => self.quit(),
             TrayCommand::Update => self.install_update(),
+            TrayCommand::MediaPrev => crate::ai::act::press(crate::ai::act::Media::Prev),
+            TrayCommand::MediaPlayPause => crate::ai::act::press(crate::ai::act::Media::PlayPause),
+            TrayCommand::MediaNext => crate::ai::act::press(crate::ai::act::Media::Next),
+            TrayCommand::KeepOpen => {
+                self.keep_open = !self.keep_open;
+                if self.keep_open {
+                    if self.size != SizeClass::Expanded && allows_island_action(self.paused, self.presence) {
+                        self.expand();
+                    }
+                } else if !self.cursor_inside() {
+                    self.schedule_collapse();
+                }
+            }
+            TrayCommand::QuietNotifications | TrayCommand::HideContent => {
+                let n = &self.cfg.current.notifications;
+                let (key, on) = if cmd == TrayCommand::QuietNotifications { ("quiet", !n.quiet) } else { ("hide_content", !n.hide_content) };
+                match crate::settings::edit::save_key("notifications", key, if on { "true" } else { "false" }) {
+                    Ok(_) => {
+                        let (glyph, title, detail) = match (key, on) {
+                            ("quiet", true) => (GLYPH_BELL_OFF, "Quiet notifications", "Still listed in the Notifications tab"),
+                            ("quiet", false) => (GLYPH_BELL, "Notifications pop up again", ""),
+                            (_, true) => (GLYPH_BELL, "Notification text hidden", "Popups show the app name only"),
+                            (_, false) => (GLYPH_BELL, "Notification text shown", ""),
+                        };
+                        self.note(glyph, title, detail);
+                    }
+                    Err(e) => self.push_popup(PopupKind::Error(e.to_string())),
+                }
+            }
             TrayCommand::ShowWindowsTaskbar | TrayCommand::UsePixelPerchTaskbar => {
                 let enabled = cmd == TrayCommand::UsePixelPerchTaskbar;
                 let value = if enabled { "true" } else { "false" };
@@ -2289,7 +2355,9 @@ impl App {
 
     /// The tray icon's menu, at the cursor.
     fn show_app_menu(&mut self) {
-        if let Some(cmd) = self.tray.show_menu(self.paused, taskbar::enabled(), matches!(update::status(), Status::Ready(_)), crate::window::tray::wants_dark_menu(self.cfg.current.active_theme())) {
+        let n = &self.cfg.current.notifications;
+        let ticks = crate::window::tray::Ticks { keep_open: self.keep_open, quiet: n.quiet, hide_content: n.hide_content };
+        if let Some(cmd) = self.tray.show_menu(self.paused, taskbar::enabled(), matches!(update::status(), Status::Ready(_)), crate::window::tray::wants_dark_menu(self.cfg.current.active_theme()), ticks) {
             self.run_tray(cmd);
         }
     }
@@ -2508,6 +2576,27 @@ impl App {
                 if self.size != SizeClass::Expanded {
                     self.dev.rest();
                 }
+                Some(LRESULT(0))
+            }
+            WM_TIMER if wparam.0 == TIMER_PEEK => {
+                unsafe {
+                    let _ = KillTimer(Some(self.hwnd()), TIMER_PEEK);
+                }
+                if self.presence == Presence::Hidden && !self.paused && !crate::monitors::game_holds_screen() {
+                    self.peek_until = Self::now_ms() + PEEK_MS as u64;
+                    unsafe {
+                        SetTimer(Some(self.hwnd()), TIMER_PEEK_END, PEEK_MS, None);
+                    }
+                    self.on_foreground();
+                }
+                Some(LRESULT(0))
+            }
+            WM_TIMER if wparam.0 == TIMER_PEEK_END => {
+                unsafe {
+                    let _ = KillTimer(Some(self.hwnd()), TIMER_PEEK_END);
+                }
+                self.peek_until = 0;
+                self.on_foreground();
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == TIMER_LYRIC => {
@@ -2766,7 +2855,7 @@ impl App {
                     let _ = KillTimer(Some(self.hwnd()), TIMER_COLLAPSE);
                 }
                 self.collapse_pending = false;
-                if self.tab_drag.is_none() && self.bar_drag.is_none() && !self.cursor_inside()
+                if !self.keep_open && self.tab_drag.is_none() && self.bar_drag.is_none() && !self.cursor_inside()
                     && !held_open(self.held_until, Self::now_ms()) && !self.panels[self.active].holds_open()
                 {
                     self.collapse();
@@ -3237,6 +3326,14 @@ mod tests {
         assert!(region.contains(180, 8) && region.contains(379, 41));
         assert!(!region.contains(179, 8) && !region.contains(380, 8));
         assert!(!region.contains(180, 7) && !region.contains(180, 42));
+    }
+
+    #[test]
+    fn peeks_come_on_the_hour_and_half_hour() {
+        assert_eq!(half_hour_from(0, 0, 0), 30 * 60_000);
+        assert_eq!(half_hour_from(29, 59, 500), 1000);
+        assert_eq!(half_hour_from(45, 0, 0), 15 * 60_000);
+        assert_eq!(half_hour_from(14, 30, 0), 15 * 60_000 + 30_000);
     }
 
     #[test]

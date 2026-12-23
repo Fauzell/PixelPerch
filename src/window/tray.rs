@@ -4,7 +4,7 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
 use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, LoadIconW, MF_SEPARATOR, MF_STRING, SetForegroundWindow,
+    AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, LoadIconW, MF_CHECKED, MF_SEPARATOR, MF_STRING, SetForegroundWindow,
     TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
 };
 use windows::core::{HSTRING, PCSTR, PCWSTR, w};
@@ -23,6 +23,24 @@ pub enum TrayCommand {
     UsePixelPerchTaskbar,
     /// Put the fetched update in place.
     Update,
+    /// The media keys, for the music playing now.
+    MediaPrev,
+    MediaPlayPause,
+    MediaNext,
+    /// The island stays open when the pointer leaves it (or stops doing so).
+    KeepOpen,
+    /// Notifications are listed but don't pop up (or do again).
+    QuietNotifications,
+    /// Popups name only the app, not what the message says (or do again).
+    HideContent,
+}
+
+/// What the owner's entries show ticked.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Ticks {
+    pub keep_open: bool,
+    pub quiet: bool,
+    pub hide_content: bool,
 }
 
 const ID_SETTINGS: u32 = 1;
@@ -32,6 +50,12 @@ const ID_QUIT: u32 = 4;
 const ID_SHOW_TASKBAR: u32 = 5;
 const ID_UPDATE: u32 = 6;
 const ID_USE_PIXELPERCH: u32 = 7;
+const ID_PREV: u32 = 8;
+const ID_PLAY: u32 = 9;
+const ID_NEXT: u32 = 10;
+const ID_KEEP_OPEN: u32 = 11;
+const ID_QUIET: u32 = 12;
+const ID_HIDE: u32 = 13;
 /// A separator line in `menu_items`.
 const SEPARATOR: u32 = 0;
 
@@ -48,6 +72,21 @@ pub fn menu_items(paused: bool, taskbar: bool, update: bool) -> Vec<(u32, &'stat
     }
     items.extend([(SEPARATOR, ""), (ID_RESTART, tr("Restart")), (ID_QUIT, tr("Quit"))]);
     items
+}
+
+/// The owner's entries above the rest: the music's keys, then switches
+/// (id, label, ticked). Plain English: they are only in this fork.
+pub fn owner_items(t: Ticks) -> Vec<(u32, &'static str, bool)> {
+    vec![
+        (ID_PREV, "Previous track", false),
+        (ID_PLAY, "Play / pause", false),
+        (ID_NEXT, "Next track", false),
+        (SEPARATOR, "", false),
+        (ID_KEEP_OPEN, "Keep island open", t.keep_open),
+        (ID_QUIET, "Quiet notifications", t.quiet),
+        (ID_HIDE, "Hide notification text", t.hide_content),
+        (SEPARATOR, "", false),
+    ]
 }
 
 pub struct Tray {
@@ -114,15 +153,17 @@ impl Tray {
     /// Shows the menu at the cursor and returns the chosen command.
     /// `taskbar`: our bar is replacing Windows' (offers to undo that);
     /// `update`: one can be installed.
-    pub fn show_menu(&self, paused: bool, taskbar: bool, update: bool, dark: bool) -> Option<TrayCommand> {
+    pub fn show_menu(&self, paused: bool, taskbar: bool, update: bool, dark: bool, ticks: Ticks) -> Option<TrayCommand> {
         theme_menus(dark);
         unsafe {
             let menu = CreatePopupMenu().ok()?;
-            for (id, label) in menu_items(paused, taskbar, update) {
+            let rest = menu_items(paused, taskbar, update).into_iter().map(|(id, label)| (id, label, false));
+            for (id, label, ticked) in owner_items(ticks).into_iter().chain(rest) {
                 if id == SEPARATOR {
                     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
                 } else {
-                    let _ = AppendMenuW(menu, MF_STRING, id as usize, &HSTRING::from(label));
+                    let flags = if ticked { MF_STRING | MF_CHECKED } else { MF_STRING };
+                    let _ = AppendMenuW(menu, flags, id as usize, &HSTRING::from(label));
                 }
             }
 
@@ -148,6 +189,12 @@ impl Tray {
                 ID_SHOW_TASKBAR => Some(TrayCommand::ShowWindowsTaskbar),
                 ID_USE_PIXELPERCH => Some(TrayCommand::UsePixelPerchTaskbar),
                 ID_UPDATE => Some(TrayCommand::Update),
+                ID_PREV => Some(TrayCommand::MediaPrev),
+                ID_PLAY => Some(TrayCommand::MediaPlayPause),
+                ID_NEXT => Some(TrayCommand::MediaNext),
+                ID_KEEP_OPEN => Some(TrayCommand::KeepOpen),
+                ID_QUIET => Some(TrayCommand::QuietNotifications),
+                ID_HIDE => Some(TrayCommand::HideContent),
                 _ => None,
             }
         }
@@ -196,6 +243,19 @@ mod tests {
         assert!(wants_dark_menu(&Theme::default()));
         let light = Theme { text: Rgba(0x10, 0x10, 0x12, 0xFF), ..Theme::default() };
         assert!(!wants_dark_menu(&light));
+    }
+
+    #[test]
+    fn owner_entries_tick_what_is_on_and_ids_are_unique() {
+        let t = Ticks { keep_open: true, quiet: false, hide_content: true };
+        let items = owner_items(t);
+        let ticked: Vec<u32> = items.iter().filter(|i| i.2).map(|i| i.0).collect();
+        assert_eq!(ticked, [ID_KEEP_OPEN, ID_HIDE]);
+        let mut ids: Vec<u32> = items.iter().map(|i| i.0).chain(menu_items(false, true, true).iter().map(|i| i.0)).filter(|i| *i != SEPARATOR).collect();
+        let n = ids.len();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), n);
     }
 
     #[test]

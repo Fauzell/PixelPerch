@@ -336,7 +336,24 @@ pub fn understood(text: &str) -> bool {
         return true;
     }
     let head = t.split(' ').take(2).collect::<Vec<_>>().join(" ");
-    has_phrase(&head, "shut down") || [CANCEL, SHUTDOWN, ALARM, FIND].iter().any(|words| has_any(&head, words))
+    let find = has_any(&head, FIND) && names_a_file(&t);
+    find || has_phrase(&head, "shut down") || [CANCEL, SHUTDOWN, ALARM].iter().any(|words| has_any(&head, words))
+}
+
+/// Words that make a "cari ..." line a request or a question, not a name to
+/// look for: "cari caranya agar ..." is for Hermes.
+const ASKING: &[&str] = &[
+    "cara", "caranya", "bagaimana", "gimana", "agar", "supaya", "biar", "kenapa", "mengapa", "apa", "apakah", "tolong", "anda",
+    "kamu", "bisa", "untuk", "yang", "yg", "dan", "how", "why", "what", "which", "way", "to", "the", "can", "you", "for",
+];
+/// A file's name is a few words at most.
+const MOST_NAME_WORDS: usize = 4;
+
+/// Whether what follows "cari" reads as a file's name ("cari file laporan
+/// keuangan"), not a sentence.
+fn names_a_file(t: &str) -> bool {
+    let rest: Vec<&str> = t.split(' ').filter(|w| !FIND.contains(w) && !matches!(*w, "file" | "files" | "berkas")).collect();
+    rest.len() <= MOST_NAME_WORDS && !rest.iter().any(|w| ASKING.contains(w))
 }
 
 /// "/baru" and the like: the next question starts a new talk with Hermes.
@@ -415,6 +432,9 @@ mod tests {
         assert!(understood("alarm 7 pagi"));
         assert!(understood("bantuan"));
         assert!(understood("cari file laporan"));
+        assert!(understood("cari laporan keuangan 2026"));
+        assert!(!understood("cari caranya agar anda bisa membuka apapun yg dibutuhkan oleh saya"));
+        assert!(!understood("search how to open anything"));
         assert!(!understood("cara membuat rendang"));
         assert!(!understood("jelaskan cara kerja alarm dalam 3 kalimat"));
         assert!(!understood("buat ringkasan shutdown windows"));

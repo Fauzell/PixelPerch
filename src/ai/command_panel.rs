@@ -1158,7 +1158,12 @@ impl Panel for CommandPanel {
                 if *search_id != self.find_id || *query != self.find_query {
                     return false;
                 }
-                if results.is_empty() {
+                if results.is_empty() && super::hermes::exe().is_some() {
+                    // Nothing by that name: Hermes may know what was meant.
+                    self.push(Entry::Info(format!("No file named \u{201C}{query}\u{201D}: asking Hermes.")));
+                    let asked = format!("cari {query}");
+                    self.ask_hermes(asked, Vec::new());
+                } else if results.is_empty() {
                     self.push(Entry::Error(format!(
                         "No files match \u{201C}{query}\u{201D}."
                     )));
