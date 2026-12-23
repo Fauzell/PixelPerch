@@ -384,6 +384,8 @@ fn draw_quiet(p: &mut Painter, area: RectF, theme: &crate::config::Theme, dot: O
         None => 0.0,
     };
     if text.is_empty() && mark == 0.0 {
+        let rim = RectF { x: area.x + 0.5, y: area.y + 0.5, w: area.w - 1.0, h: area.h - 1.0 };
+        p.round_rect_stroke(rim, rim.h / 2.0, 1.0, QUIET_RIM);
         return;
     }
     let style = TextStyle { size: IDLE_TEXT, weight: 600, color: theme.text, ..TextStyle::default() };
@@ -399,17 +401,18 @@ fn draw_quiet(p: &mut Painter, area: RectF, theme: &crate::config::Theme, dot: O
     }
 }
 
-/// Whether the quiet island is black: closed at its small size with
-/// nothing to say. Colour then means something is going on.
-fn quiet_dark(idle: crate::config::Idle, size: SizeClass, says_something: bool) -> bool {
-    idle == crate::config::Idle::Quiet && size == SizeClass::Idle && !says_something
+/// Whether the quiet island is black: closed, nothing playing and nothing
+/// to say. Colour then means something is going on.
+fn quiet_dark(idle: crate::config::Idle, size: SizeClass, live: bool, says_something: bool) -> bool {
+    idle == crate::config::Idle::Quiet && size == SizeClass::Collapsed && !live && !says_something
 }
 
-/// The quiet island's grey: a Mac's dark control colour. Pure black
-/// vanished into the near-black strip above it.
-const QUIET_TINT: crate::config::Rgba = crate::config::Rgba(0x2C, 0x2C, 0x2E, 0xFF);
+/// The quiet island is black, as a phone's Dynamic Island.
+const QUIET_TINT: crate::config::Rgba = crate::config::Rgba(0, 0, 0, 0xFF);
+/// Its thin rim: black alone vanished into the near-black strip above it.
+const QUIET_RIM: crate::config::Rgba = crate::config::Rgba(0xFF, 0xFF, 0xFF, 0x30);
 
-/// `theme` as a plain dark grey island, its words as they were.
+/// `theme` as a plain black island, its words as they were.
 fn dark_of(theme: crate::config::Theme) -> crate::config::Theme {
     crate::config::Theme { backdrop: crate::config::Backdrop::Solid, tint: QUIET_TINT, tint2: None, ..theme }
 }
@@ -1200,12 +1203,7 @@ impl App {
                 }
                 SizeClass::Idle => {
                     let dot = panels.iter().find_map(|p| p.strip_indicator());
-                    let countdown = panels.iter().find_map(|p| p.countdown());
-                    if quiet {
-                        draw_quiet(p, full, &theme, dot, countdown);
-                    } else {
-                        draw_idle(p, full, &theme, date, dot, countdown, clock_scale);
-                    }
+                    draw_idle(p, full, &theme, date, dot, panels.iter().find_map(|p| p.countdown()), clock_scale);
                 }
                 SizeClass::Level | SizeClass::Popup if popup_kind.is_some() => {
                     if let Some(k) = &popup_kind {
@@ -1231,6 +1229,10 @@ impl App {
                 }
                 // A popup on its way out has nothing left to show.
                 SizeClass::Level | SizeClass::Popup => {}
+                SizeClass::Collapsed | SizeClass::Music if quiet => {
+                    let dot = panels.iter().find_map(|p| p.strip_indicator());
+                    draw_quiet(p, full, &theme, dot, panels.iter().find_map(|p| p.countdown()));
+                }
                 SizeClass::Collapsed | SizeClass::Music => {
                     let indicators: Vec<_> = panels.iter().filter_map(|p| p.strip_indicator()).collect();
                     let widths: Vec<f32> = indicators.iter().map(|i| indicator_width(p, i, 16.0).max(16.0)).collect();
@@ -1876,7 +1878,7 @@ impl App {
         let want = music_colour(live, self.cfg.current.music.tint, self.size);
         let solid = solid_closed(self.cfg.current.island.solid, self.size);
         let says = self.panels.iter().any(|p| p.countdown().is_some() || p.strip_indicator().is_some());
-        let dark = quiet_dark(self.cfg.current.island.idle, self.size, says);
+        let dark = quiet_dark(self.cfg.current.island.idle, self.size, self.is_live(), says);
         if want != self.tinted || solid != self.solid_now || dark != self.dark_now {
             self.tinted = want;
             self.solid_now = solid;
@@ -2250,15 +2252,7 @@ impl App {
             hover_zone(self.target_rect, self.area.top)
         } else {
             let px = |d: f32| (d * self.monitor.scale).round() as i32;
-            let island = &self.cfg.current.island;
-            // The quiet island is small, but as easy to reach as the pill.
-            let wider = if island.idle == crate::config::Idle::Quiet && self.size == SizeClass::Idle {
-                px(((island.collapsed_w - island_size_dip(island, SizeClass::Idle).0) / 2.0).max(0.0))
-            } else {
-                0
-            };
-            let rect = RectI { left: self.target_rect.left - wider, right: self.target_rect.right + wider, ..self.target_rect };
-            catch_zone(rect, self.area.top, self.monitor.rect.top, px(BAR_CLEAR_DIP), px(BAR_CATCH_DIP))
+            catch_zone(self.target_rect, self.area.top, self.monitor.rect.top, px(BAR_CLEAR_DIP), px(BAR_CATCH_DIP))
         }
     }
 
@@ -3037,11 +3031,11 @@ mod tests {
     #[test]
     fn the_quiet_island_is_black_only_with_nothing_to_say() {
         use crate::config::Idle;
-        assert!(quiet_dark(Idle::Quiet, SizeClass::Idle, false));
-        assert!(!quiet_dark(Idle::Quiet, SizeClass::Idle, true));
-        assert!(!quiet_dark(Idle::Quiet, SizeClass::Expanded, false));
-        assert!(!quiet_dark(Idle::Quiet, SizeClass::Music, false));
-        assert!(!quiet_dark(Idle::Clock, SizeClass::Idle, false));
+        assert!(quiet_dark(Idle::Quiet, SizeClass::Collapsed, false, false));
+        assert!(!quiet_dark(Idle::Quiet, SizeClass::Collapsed, false, true));
+        assert!(!quiet_dark(Idle::Quiet, SizeClass::Collapsed, true, false));
+        assert!(!quiet_dark(Idle::Quiet, SizeClass::Expanded, false, false));
+        assert!(!quiet_dark(Idle::Pill, SizeClass::Collapsed, false, false));
     }
 
     #[test]
