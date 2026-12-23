@@ -120,9 +120,13 @@ pub enum AppEvent {
     /// What looking for an update has found.
     Update(crate::update::Status),
     /// Notifications were set up from their tab, or not.
-    Identity(crate::setup::identity::Outcome),
-    /// An app added, changed or removed a tray icon.
-    TrayChanged,
+        Identity(crate::setup::identity::Outcome),
+        /// The AI tab's alarm went off.
+        AlarmFired { what: String, when: String },
+        /// Results of the AI tab's file search; `search_id` tells newer searches apart.
+        FindResults { query: String, search_id: u64, results: Vec<std::path::PathBuf> },
+        /// An app added, changed or removed a tray icon.
+        TrayChanged,
 }
 
 /// Cloneable, thread-safe handle for sending events to the UI thread.
