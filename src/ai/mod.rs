@@ -1,8 +1,24 @@
-//! The AI tab: the well-known assistants a click away, and the user's own
-//! (#27), apps on this PC or websites. A tile only opens the page or starts
-//! the app; PixelPerch itself sends them nothing.
+//! The AI tab: a small command assistant (alarm, file search, shutdown),
+//! with the old assistant tiles still one click away under "Links".
 
+pub mod command_panel;
+pub mod commands;
+pub mod find;
 pub mod panel;
+
+use std::path::PathBuf;
+
+/// What a click in the command tab asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CmdAction {
+    ModeLinks,
+    ModeCommands,
+    Send,
+    CancelShutdown,
+    CancelAlarm,
+    Cancel,
+    Open(PathBuf),
+}
 
 use crate::config::{AiApp, AiCfg};
 use crate::settings::edit::toml_string;

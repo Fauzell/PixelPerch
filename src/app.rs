@@ -419,7 +419,7 @@ fn idle_fit_scaled(w: f32, tw: f32, dw: f32, mark: f32, gap: f32, pad: f32) -> (
 fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
     match id {
         PanelId::Music => Box::new(MusicPanel::new(tx.clone())),
-        PanelId::Ai => Box::new(crate::ai::panel::AiPanel::default()),
+        PanelId::Ai => Box::new(crate::ai::command_panel::CommandPanel::new(tx.clone())),
         PanelId::Calendar => Box::new(crate::calendar::panel::CalendarPanel::new(tx)),
         PanelId::Todo => Box::new(crate::todo::panel::TodoPanel::new()),
         PanelId::Notes => Box::new(crate::notes::panel::NotesPanel::new()),
@@ -481,6 +481,10 @@ fn arrange_panels(ids: &[PanelId], mut old: Vec<Box<dyn Panel>>, tx: &EventSende
 
 fn read_config_text() -> String {
     std::fs::read_to_string(config::config_path()).unwrap_or_default()
+}
+
+unsafe extern "system" {
+    fn MessageBeep(flags: u32) -> i32;
 }
 
 impl App {
@@ -1646,6 +1650,19 @@ impl App {
                 self.redraw();
             }
             AppEvent::Update(s) => self.on_update(s),
+            AppEvent::AlarmFired { .. } => {
+                            if let AppEvent::AlarmFired { what, when } = &e {
+                                self.push_popup(PopupKind::Reminder { what: what.clone(), when: when.clone() });
+                            }
+                            for _ in 0..3 {
+                                unsafe {
+                                    MessageBeep(0x0000_0030);
+                                }
+                                std::thread::sleep(std::time::Duration::from_millis(250));
+                            }
+                            self.route_to_panels(&e);
+                        }
+            AppEvent::FindResults { .. } => self.route_to_panels(&e),
             AppEvent::Identity(ref how) => {
                 self.on_identity(how);
                 self.route_to_panels(&e);

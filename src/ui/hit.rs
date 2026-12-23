@@ -26,7 +26,9 @@ pub enum Action {
     Shelf(crate::shelf::panel::ShelfAction),
     Time(crate::screentime::panel::TimeAction),
     /// Opens an assistant from the AI tab.
-    Ai(usize),
+        Ai(usize),
+        /// One command from the AI tab's command line.
+        Cmd(crate::ai::CmdAction),
     /// One of the places the empty Music tab offers.
     Listen(usize),
     /// The music panel's volume bar (a drag region).
