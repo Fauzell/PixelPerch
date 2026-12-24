@@ -225,6 +225,11 @@ pub trait Panel {
     fn holds_notes(&self) -> bool {
         false
     }
+    /// Something here waits to be seen (Hermes at work, or its answer not
+    /// read yet): the island opens on this tab, not on the first one.
+    fn wants_front(&self) -> bool {
+        false
+    }
     /// A countdown to show on the closed island while nothing plays.
     fn countdown(&self) -> Option<String> {
         None

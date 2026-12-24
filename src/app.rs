@@ -1067,7 +1067,8 @@ impl App {
 
     /// Hermes is at work: the closed island's dots move.
     fn hermes_working(&self) -> bool {
-        self.panels.iter().any(|p| p.countdown().is_some_and(|c| c.starts_with("Hermes")))
+        // "Hermes · <step>" while it works; "Hermes answered" is not work.
+        self.panels.iter().any(|p| p.countdown().is_some_and(|c| c.starts_with("Hermes \u{00B7}")))
     }
 
     /// Whether music started or ended while closed, for another size, or to
@@ -1530,7 +1531,15 @@ impl App {
     fn open_from_closed(&mut self) {
         self.pick_first_tab();
         let ids: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
-        self.active = tab_on_open(self.popups.current(Self::now_ms()), &ids, self.active);
+        let popup = self.popups.current(Self::now_ms());
+        self.active = tab_on_open(popup, &ids, self.active);
+        // Hermes at work or its answer unread: straight to the talk, as a
+        // Live Activity opens its app. A notification's popup still wins.
+        if !matches!(popup, Some(PopupKind::Notification { .. }))
+            && let Some(i) = self.panels.iter().position(|p| p.wants_front())
+        {
+            self.active = i;
+        }
         self.expand();
     }
 

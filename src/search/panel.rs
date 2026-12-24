@@ -131,6 +131,9 @@ pub struct SearchPanel {
     open: bool,
     /// "Hermes answered", for a closed island.
     popups: Vec<crate::popups::PopupKind>,
+    /// Hermes answered while the island was closed and it isn't read yet:
+    /// the closed island says so, and opens on the talk.
+    unread: bool,
 }
 
 /// How long the talk with Hermes stays up while the island is closed, as
@@ -615,9 +618,11 @@ impl Panel for SearchPanel {
             self.uses = Uses::load(data_dir().join("search-uses.json"));
         }
         self.read_clips();
-        if !self.talking && self.left_talk.take().is_some_and(|at| at.elapsed() < KEEP_TALK) && self.talk.as_ref().is_some_and(|t| t.last_asked().is_some()) {
+        let soon = self.left_talk.take().is_some_and(|at| at.elapsed() < KEEP_TALK);
+        if !self.talking && (soon || std::mem::take(&mut self.unread)) && self.talk.as_ref().is_some_and(|t| t.last_asked().is_some()) {
             self.talking = true;
         }
+        self.unread = false;
         self.refresh();
         if self.talking
             && let Some(t) = self.talk.as_mut()
@@ -821,7 +826,12 @@ impl Panel for SearchPanel {
 
     /// What Hermes is at, on the closed island while it works.
     fn countdown(&self) -> Option<String> {
-        self.talk.as_ref().and_then(|t| t.status())
+        let working = self.talk.as_ref().and_then(|t| t.status());
+        working.or_else(|| self.unread.then(|| "Hermes answered \u{00B7} open to read".to_string()))
+    }
+
+    fn wants_front(&self) -> bool {
+        self.unread || self.talk.as_ref().is_some_and(|t| t.busy())
     }
 
     /// The list glides, and the selection stays among the rows on view.
@@ -876,6 +886,7 @@ impl Panel for SearchPanel {
             self.popups.push(crate::popups::PopupKind::Note { glyph: GLYPH_ASK, title: "Hermes answered".into(), detail: line });
             self.left_talk = Some(std::time::Instant::now());
             self.talking = false;
+            self.unread = true;
         }
         let AppEvent::Search(news) = e else { return talked };
         match news {
@@ -920,6 +931,16 @@ impl Panel for SearchPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unread_answer_shows_closed_and_brings_the_talk_to_front() {
+        let (tx, _rx) = EventSender::new(windows::Win32::Foundation::HWND::default());
+        let mut s = SearchPanel::with_talk(&tx);
+        assert!(!s.wants_front() && s.countdown().is_none());
+        s.unread = true;
+        assert!(s.wants_front());
+        assert_eq!(s.countdown().as_deref(), Some("Hermes answered \u{00B7} open to read"));
+    }
 
     #[test]
     fn a_long_path_fits_in_the_field_whole() {
