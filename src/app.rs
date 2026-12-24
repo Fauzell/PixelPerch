@@ -1880,7 +1880,8 @@ impl App {
                         | AppEvent::FindResults { .. }
                         | AppEvent::HermesAnswer { .. }
                         | AppEvent::Jot { .. }
-                        | AppEvent::HermesProgress { .. } => self.route_to_panels(&e),
+                        | AppEvent::HermesProgress { .. }
+                        | AppEvent::HermesHistory(_) => self.route_to_panels(&e),
             AppEvent::Volume { .. }
             | AppEvent::MicMuted(_)
             | AppEvent::CapsLock(_)

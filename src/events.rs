@@ -129,6 +129,8 @@ pub enum AppEvent {
         HermesAnswer { id: u64, answer: Result<String, String> },
         /// What Hermes is at while it answers prompt number `id`.
         HermesProgress { id: u64, progress: crate::ai::hermes::Progress },
+        /// What Hermes has done, read from its gateway for the History view.
+        HermesHistory(crate::ai::history::History),
         /// A task (or, with `note`, a note) Hermes was asked to write down.
         Jot { note: bool, text: String },
         /// An app added, changed or removed a tray icon.

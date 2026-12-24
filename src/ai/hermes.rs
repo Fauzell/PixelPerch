@@ -72,6 +72,12 @@ pub fn forget() {
     let _ = std::fs::remove_file(crate::config::data_dir().join(SESSION_FILE));
 }
 
+/// The id of the Island's conversation with Hermes, if one is going.
+pub fn current_session() -> Option<String> {
+    let kept = std::fs::read_to_string(crate::config::data_dir().join(SESSION_FILE)).ok()?;
+    Some(kept.trim().to_string()).filter(|s| !s.is_empty())
+}
+
 fn run(prompt: &str, report: &dyn Fn(Progress)) -> Result<String, String> {
     match Api::from_env() {
         Some(api) => match api.ask(prompt, report) {
@@ -88,7 +94,7 @@ fn run(prompt: &str, report: &dyn Fn(Progress)) -> Result<String, String> {
     }
 }
 
-enum Failure {
+pub(super) enum Failure {
     /// Nothing listens, or the gateway couldn't be started.
     Unreachable,
     /// The conversation isn't there (any more).
@@ -97,13 +103,13 @@ enum Failure {
 }
 
 /// The gateway's local API, as Hermes' `.env` sets it up.
-struct Api {
+pub(super) struct Api {
     port: u16,
     key: String,
 }
 
 impl Api {
-    fn from_env() -> Option<Api> {
+    pub(super) fn from_env() -> Option<Api> {
         let text = std::fs::read_to_string(hermes_home()?.join(".env")).ok()?;
         let (key, port) = read_env(&text);
         Some(Api { port: port.unwrap_or(DEFAULT_PORT), key: key? })
@@ -194,7 +200,7 @@ impl Api {
         }
     }
 
-    fn request(&self, method: &str, path: &str, body: &str, wait: Duration) -> Result<(u16, String), Failure> {
+    pub(super) fn request(&self, method: &str, path: &str, body: &str, wait: Duration) -> Result<(u16, String), Failure> {
         let addr = SocketAddr::from(([127, 0, 0, 1], self.port));
         let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|_| Failure::Unreachable)?;
         let _ = stream.set_read_timeout(Some(wait));
@@ -332,7 +338,14 @@ fn read_events(r: &mut dyn BufRead, report: &dyn Fn(Progress)) -> Result<String,
 /// What a started tool means, in words, with what it was given.
 fn step_of(j: &serde_json::Value) -> String {
     let name = j["tool_name"].as_str().unwrap_or("");
-    let label = match name {
+    let label = tool_label(name);
+    let preview = j["preview"].as_str().unwrap_or("").trim();
+    if preview.is_empty() || name == "tool_search" { label.to_string() } else { format!("{label} \u{00B7} {preview}") }
+}
+
+/// What a tool of Hermes' is for, in words.
+pub fn tool_label(name: &str) -> &'static str {
+    match name {
         "session_search" => "Looking through past talks",
         "memory" => "Remembering",
         "tool_search" => "Choosing tools",
@@ -345,13 +358,11 @@ fn step_of(j: &serde_json::Value) -> String {
         n if n.contains("file") || n.contains("read") || n.contains("patch") || n.contains("write") => "Working with files",
         n if n.contains("image") || n.contains("vision") => "Looking at a picture",
         _ => "Working",
-    };
-    let preview = j["preview"].as_str().unwrap_or("").trim();
-    if preview.is_empty() || name == "tool_search" { label.to_string() } else { format!("{label} \u{00B7} {preview}") }
+    }
 }
 
 /// `hermes gateway ensure`: starts the gateway when none runs. True once it is up.
-fn start_gateway() -> bool {
+pub(super) fn start_gateway() -> bool {
     let Some(exe) = exe() else { return false };
     let child = Command::new(exe)
         .args(["gateway", "ensure"])

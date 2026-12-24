@@ -10,6 +10,7 @@ pub mod commands;
 pub mod act;
 pub mod find;
 pub mod hermes;
+pub mod history;
 pub mod panel;
 pub mod picks;
 
@@ -18,6 +19,12 @@ pub mod picks;
 pub enum CmdAction {
     ModeLinks,
     ModeCommands,
+    /// What Hermes has done: its sessions.
+    ModeHistory,
+    /// The steps of one Hermes session.
+    HistoryOpen(String),
+    /// From a session's steps back to the list.
+    HistoryBack,
     Send,
     CancelShutdown,
     CancelAlarm,
