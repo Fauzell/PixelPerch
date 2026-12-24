@@ -93,6 +93,29 @@ pub enum Idle {
     Hidden,
 }
 
+/// The colour of the quiet island while it has nothing to say (owner's
+/// fork): black, the theme's own, or a colour of the user's ("#RRGGBB").
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum QuietColor {
+    #[default]
+    Black,
+    Theme,
+    Own(Rgba),
+}
+
+impl<'de> Deserialize<'de> for QuietColor {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        match s.as_str() {
+            "black" => Ok(QuietColor::Black),
+            "theme" => Ok(QuietColor::Theme),
+            _ => Rgba::parse(&s).map(QuietColor::Own).ok_or_else(|| {
+                serde::de::Error::custom(format!("invalid quiet colour {s:?}, expected \"black\", \"theme\" or \"#RRGGBB\""))
+            }),
+        }
+    }
+}
+
 /// What stands beside the time on the closed island's clock (#163).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -186,6 +209,8 @@ pub struct IslandCfg {
     pub fullscreen_clock: bool,
     pub dodge: Dodge,
     pub idle: Idle,
+    /// The quiet island's colour while it has nothing to say.
+    pub quiet_color: QuietColor,
     pub clock_date: ClockDate,
     pub slim_w: f32,
     pub slim_h: f32,
@@ -253,6 +278,7 @@ impl Default for IslandCfg {
             fullscreen_clock: false,
             dodge: Dodge::Slim,
             idle: Idle::Clock,
+            quiet_color: QuietColor::Black,
             clock_date: ClockDate::Day,
             slim_w: 120.0,
             slim_h: 6.0,
@@ -1165,6 +1191,15 @@ mod tests {
         assert_eq!(parse("[island]\nopacity = 100").unwrap().active_theme().backdrop, Backdrop::Solid);
         // Never so little that the words can't be read.
         assert_eq!(parse("[island]\nopacity = 0").unwrap().active_theme().opacity(), OPACITY_MIN);
+    }
+
+    #[test]
+    fn the_quiet_island_is_black_the_themes_or_a_colour_of_ones_own() {
+        let quiet = |v: &str| parse(&format!("[island]\nquiet_color = \"{v}\"")).map(|c| c.island.quiet_color);
+        assert_eq!(Config::default().island.quiet_color, QuietColor::Black);
+        assert_eq!(quiet("theme").unwrap(), QuietColor::Theme);
+        assert_eq!(quiet("#1C1C1E").unwrap(), QuietColor::Own(Rgba(0x1C, 0x1C, 0x1E, 0xFF)));
+        assert!(quiet("blue").is_err());
     }
 
     #[test]

@@ -177,6 +177,8 @@ pub struct App {
     solid_now: bool,
     /// Whether the quiet island is black now (see `quiet_dark`).
     dark_now: bool,
+    /// The colour the quiet island glides to now.
+    cover_now: crate::config::Rgba,
     text: TextCache,
     monitor: MonitorInfo,
     monitor_count: usize,
@@ -637,6 +639,7 @@ impl App {
             tinted: None,
             solid_now: false,
             dark_now: false,
+            cover_now: crate::config::Rgba(0, 0, 0, 0xFF),
             text: TextCache::default(),
             monitor,
             monitor_count: monitors::enumerate().len(),
@@ -1973,11 +1976,22 @@ impl App {
         let want = music_colour(live, self.cfg.current.music.tint, self.size);
         let solid = solid_closed(self.cfg.current.island.solid, self.size);
         let says = self.panels.iter().any(|p| p.countdown().is_some() || p.strip_indicator().is_some());
-        let dark = quiet_dark(self.cfg.current.island.idle, self.size, self.is_live(), says);
+        let dark = quiet_dark(self.cfg.current.island.idle, self.size, self.is_live(), says)
+            && self.cfg.current.island.quiet_color != crate::config::QuietColor::Theme;
         if want != self.tinted || solid != self.solid_now {
             self.tinted = want;
             self.solid_now = solid;
             self.set_island_theme();
+        }
+        let cover = match self.cfg.current.island.quiet_color {
+            crate::config::QuietColor::Own(c) => c,
+            _ => crate::config::Rgba(0, 0, 0, 0xFF),
+        };
+        if cover != self.cover_now {
+            self.cover_now = cover;
+            if let Err(e) = self.visual.set_cover_color(cover) {
+                log::debug(&format!("quiet colour failed: {e}"));
+            }
         }
         if dark != self.dark_now {
             self.dark_now = dark;

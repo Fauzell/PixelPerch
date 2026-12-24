@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, QuickButton, StartLogo, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, BarWidth, ClockDate, Config, Dodge, FollowMode, Idle, OpenOn, PANELS, Shape, SortBy, VerticalAlign, with_panel};
+use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, QuickButton, StartLogo, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, BarWidth, ClockDate, Config, Dodge, QuietColor, FollowMode, Idle, OpenOn, PANELS, Shape, SortBy, VerticalAlign, with_panel};
 use crate::i18n::Lang;
 use crate::layout::{OPEN_WIDTH_MIN, SLIM_H_MAX, SLIM_H_MIN};
 use crate::panels::PanelId;
@@ -196,6 +196,20 @@ pub fn pages() -> Vec<Page> {
                         },
                     },
                 ).apart(),
+                row(
+                    k!("Quiet island colour"),
+                    k!("Its colour while it has nothing to say; any \"#RRGGBB\" in the config works too"),
+                    Control::Choice {
+                        table: "island",
+                        key: "quiet_color",
+                        options: &[("black", k!("Black")), ("theme", k!("Theme"))],
+                        get: |c| match c.island.quiet_color {
+                            QuietColor::Black => "black",
+                            QuietColor::Theme => "theme",
+                            QuietColor::Own(_) => "",
+                        },
+                    },
+                ),
                 row(
                     k!("Date on the island's clock"),
                     k!("Shown beside the time; Windows means your short date"),
@@ -788,7 +802,7 @@ mod tests {
 
     #[test]
     fn rows_are_grouped_into_cards() {
-        assert_eq!(cards_of("General"), [0..3, 3..9, 9..13, 13..14]);
+        assert_eq!(cards_of("General"), [0..3, 3..9, 9..14, 14..15]);
         // The theme cards stand alone; sizes and corners each have their own card.
         assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..10, 10..14]);
         let behaviour = cards_of("Behaviour");

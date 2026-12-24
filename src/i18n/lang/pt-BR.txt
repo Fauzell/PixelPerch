@@ -796,3 +796,5 @@ Now	Agora
 Plan	Planejar
 System	Sistema
 Quiet	Discreta
+Quiet island colour	Cor da ilha silenciosa
+Its colour while it has nothing to say; any "#RRGGBB" in the config works too	A cor dela quando não há nada a mostrar; qualquer "#RRGGBB" na configuração também funciona

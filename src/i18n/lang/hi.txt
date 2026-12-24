@@ -796,3 +796,5 @@ Now	अभी
 Plan	योजना
 System	सिस्टम
 Quiet	शांत
+Quiet island colour	शांत आइलैंड का रंग
+Its colour while it has nothing to say; any "#RRGGBB" in the config works too	जब कुछ दिखाने को न हो तब इसका रंग; कॉन्फ़िग में कोई भी "#RRGGBB" भी चलता है

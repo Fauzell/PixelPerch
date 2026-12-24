@@ -316,7 +316,10 @@ copies ask the newest release for `update-arm64.json`.
   pill's full size (the owner wants the room kept filled), black and empty
   (`quiet_dark` in `app.rs`; no rim, as the owner asked). Black is a
   layer over the theme's colour (`cover`, `set_dark` in `render/island.rs`)
-  faded over `DARK_MS` (350) with a Mac-like ease, so it glides to colour
+  faded over `DARK_MS` (350) with a Mac-like ease. `[island] quiet_color`
+  (Settings, General: "Quiet island colour") makes it "black" (the
+  default), the "theme"'s own (no layer), or any "#RRGGBB"
+  (`QuietColor`, `set_cover_color`); so it glides to colour
   as the island opens and back as it shrinks. It doesn't cover shoulders.
   until a tab has a `countdown` or `strip_indicator`; then it takes the
   theme and shows that without the clock (`draw_quiet`), as the strip has

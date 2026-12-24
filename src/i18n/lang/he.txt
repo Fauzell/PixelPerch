@@ -797,3 +797,5 @@ Now	עכשיו
 Plan	תכנון
 System	מערכת
 Quiet	שקטה
+Quiet island colour	צבע האי השקט
+Its colour while it has nothing to say; any "#RRGGBB" in the config works too	הצבע שלו כשאין לו מה להראות; כל "#RRGGBB" בקובץ ההגדרות עובד גם

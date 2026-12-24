@@ -796,3 +796,5 @@ Now	现在
 Plan	计划
 System	系统
 Quiet	安静
+Quiet island colour	安静灵动岛的颜色
+Its colour while it has nothing to say; any "#RRGGBB" in the config works too	没有内容可显示时的颜色；配置文件中的任意 "#RRGGBB" 也可以

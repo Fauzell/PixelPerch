@@ -252,6 +252,7 @@ It is in {}
 It starts with Windows, for this account only.
 It stays on your PC. Off in Settings, Tabs.
 Items to keep
+Its colour while it has nothing to say; any "#RRGGBB" in the config works too
 Its icon hops until its window is there
 Its level; a click opens the volume, the wheel over it turns it
 Its settings and history are gone too.
@@ -477,6 +478,7 @@ Quick Controls
 Quick settings
 Quick settings button
 Quiet
+Quiet island colour
 Quit
 RAM
 Rain

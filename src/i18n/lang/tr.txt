@@ -796,3 +796,5 @@ Now	Şimdi
 Plan	Plan
 System	Sistem
 Quiet	Sessiz
+Quiet island colour	Sessiz ada rengi
+Its colour while it has nothing to say; any "#RRGGBB" in the config works too	Gösterecek bir şey yokken rengi; yapılandırmadaki herhangi bir "#RRGGBB" de olur

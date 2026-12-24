@@ -796,3 +796,5 @@ Now	지금
 Plan	계획
 System	시스템
 Quiet	조용히
+Quiet island colour	조용한 아일랜드 색상
+Its colour while it has nothing to say; any "#RRGGBB" in the config works too	보여 줄 것이 없을 때의 색상. 설정 파일의 "#RRGGBB"도 쓸 수 있습니다

@@ -596,6 +596,12 @@ impl IslandVisual {
         self.content.SetOpacity(v)
     }
 
+    /// The colour the quiet island glides to (`set_dark`).
+    pub fn set_cover_color(&self, c: Rgba) -> Result<()> {
+        let brush = self.dev_compositor.CreateColorBrushWithColor(color(Rgba(c.0, c.1, c.2, 0xFF)))?;
+        self.cover.SetBrush(&brush)
+    }
+
     /// Glides the island to black (`on`) or back to its theme's colour, eased
     /// as a Mac's animations are.
     pub fn set_dark(&self, on: bool) -> Result<()> {

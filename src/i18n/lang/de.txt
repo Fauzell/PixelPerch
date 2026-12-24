@@ -796,3 +796,5 @@ Now	Jetzt
 Plan	Planen
 System	System
 Quiet	Ruhig
+Quiet island colour	Farbe der ruhigen Insel
+Its colour while it has nothing to say; any "#RRGGBB" in the config works too	Ihre Farbe, solange es nichts zu zeigen gibt; jedes "#RRGGBB" in der Konfiguration geht auch

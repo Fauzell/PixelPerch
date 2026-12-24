@@ -796,3 +796,5 @@ Now	Сейчас
 Plan	Планы
 System	Система
 Quiet	Тихая
+Quiet island colour	Цвет тихого острова
+Its colour while it has nothing to say; any "#RRGGBB" in the config works too	Его цвет, пока показывать нечего; подойдёт и любой "#RRGGBB" в настройках
