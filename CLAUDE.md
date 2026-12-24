@@ -364,7 +364,7 @@ copies ask the newest release for `update-arm64.json`.
   on the hour and half hour (`TIMER_PEEK`, never over a game). A dock
   icon whose window flashes hops `bounce::ATTENTION_HOPS` times.
 
-- **Hermes history (owner's fork)**: the talk header's "History" button (was "Links"; the old tiles are now behind "Links" in the History list) opens `src/ai/history.rs`: sessions from the gateway's `GET /api/sessions`, then one session's steps from `/api/sessions/{id}/messages?order=latest` (asked, tools with their main argument, answers). The Island's session (`hermes::current_session()`) opens directly while Hermes works and re-reads every 2.5 s.
+- **Hermes history (owner's fork)**: the talk header's "History" button (it was "Links"; the owner had the tiles taken out of the talk) and the "Hermes history" chip beside Search's "Recent" (there however long ago the talk was left) open `src/ai/history.rs`: sessions from the gateway's `GET /api/sessions`, then one session's steps from `/api/sessions/{id}/messages?order=latest` (asked, tools with their main argument, answers). The Island's session (`hermes::current_session()`) opens directly while Hermes works and re-reads every 2.5 s. Search opens on the talk while Hermes works, however long ago it was left.
 - **Hermes in the Search tab** (owner's fork): with Hermes installed,
   `SearchPanel::with_talk` holds the AI tab's `CommandPanel` (`in_search`,
   a back chevron) and `panel_ids` drops the AI tab (`without_ai_in_search`;

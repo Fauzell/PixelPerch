@@ -13,7 +13,6 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_RET
 use super::CmdAction;
 use super::commands::{self, Intent};
 use super::find;
-use super::panel::AiPanel;
 use crate::config::{Rgba, data_dir};
 use crate::controls::system;
 use crate::events::{AppEvent, EventSender};
@@ -80,7 +79,6 @@ const HELP: &str = "Try: alarm 7 pagi \u{00B7} cari file laporan \u{00B7} shutdo
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
     Commands,
-    Links,
     /// What Hermes has done: its sessions, or one session's steps.
     History,
 }
@@ -158,7 +156,6 @@ fn fmt_duration(seconds: u64) -> String {
 }
 
 pub struct CommandPanel {
-    links: Option<AiPanel>,
     mode: Mode,
     input: TextBox,
     entries: Vec<Entry>,
@@ -202,7 +199,6 @@ pub struct CommandPanel {
 impl CommandPanel {
     pub fn new(tx: EventSender) -> Self {
         let mut panel = Self {
-            links: None,
             mode: Mode::Commands,
             input: TextBox::default(),
             entries: Vec::new(),
@@ -716,16 +712,17 @@ impl CommandPanel {
             RectF { x: head.x + 13.0, y: head.y, w: 200.0, h: HEADER_H },
             &TextStyle { size: 12.5, weight: 600, color: theme.text, ..TextStyle::default() },
         );
-        // What Hermes has done; the old tiles are one step further, there.
-        let (label, action) = if hermes { ("History", CmdAction::ModeHistory) } else { ("Links", CmdAction::ModeLinks) };
-        let link = RectF { x: head.x + head.w - 62.0, y: head.y + 1.0, w: 62.0, h: HEADER_H - 2.0 };
-        p.round_rect(link, link.h / 2.0, faint(theme.text, 0x18));
-        p.text(
-            label,
-            link,
-            &TextStyle { size: 10.5, weight: 600, color: theme.subtext, align: Align::Center, ..TextStyle::default() },
-        );
-        hits.push(HitRegion { rect: link, action: Action::Cmd(action), drag: false });
+        // What Hermes has done: its sessions and the topics talked over.
+        if hermes {
+            let link = RectF { x: head.x + head.w - 62.0, y: head.y + 1.0, w: 62.0, h: HEADER_H - 2.0 };
+            p.round_rect(link, link.h / 2.0, faint(theme.text, 0x18));
+            p.text(
+                "History",
+                link,
+                &TextStyle { size: 10.5, weight: 600, color: theme.subtext, align: Align::Center, ..TextStyle::default() },
+            );
+            hits.push(HitRegion { rect: link, action: Action::Cmd(CmdAction::ModeHistory), drag: false });
+        }
 
         // A running shutdown or alarm stays in sight above the talk.
         let banner: Option<(String, bool)> = if let Some(s) = &self.shutdown {
@@ -914,45 +911,6 @@ impl CommandPanel {
         out
     }
 
-    fn draw_links(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
-        let theme = p.theme.clone();
-        let back = RectF {
-            x: area.x + area.w - PAD - 56.0,
-            y: area.y + 3.0,
-            w: 56.0,
-            h: HEADER_H - 2.0,
-        };
-        p.round_rect(back, back.h / 2.0, faint(theme.text, 0x18));
-        p.text(
-            if super::hermes::exe().is_some() { "Hermes" } else { "Cmd" },
-            back,
-            &TextStyle {
-                size: 10.0,
-                weight: 600,
-                color: theme.text,
-                align: Align::Center,
-                ..TextStyle::default()
-            },
-        );
-        hits.push(HitRegion {
-            rect: back,
-            action: Action::Cmd(CmdAction::ModeCommands),
-            drag: false,
-        });
-        if let Some(links) = self.links.as_mut() {
-            links.draw(
-                p,
-                RectF {
-                    x: area.x,
-                    y: area.y + HEADER_H + 4.0,
-                    w: area.w,
-                    h: (area.h - HEADER_H - 4.0).max(0.0),
-                },
-                hits,
-            );
-        }
-    }
-
     /// Reads the list, or the steps of session `id`, again.
     fn load_history(&mut self, want: Option<String>) {
         self.history_loading = true;
@@ -973,6 +931,17 @@ impl CommandPanel {
         }
         self.history_follow = want.is_some();
         self.load_history(want);
+    }
+
+    /// What Hermes has done; while it works, straight to what it is doing.
+    pub fn show_history(&mut self) {
+        match super::hermes::current_session().filter(|_| self.asking > 0) {
+            Some(id) => {
+                self.history_title = self.last_asked().map_or_else(|| "Now".to_string(), str::to_string);
+                self.open_history(Some(id));
+            }
+            None => self.open_history(None),
+        }
     }
 
     /// The session being watched is the Island's, and Hermes is at it.
@@ -1011,10 +980,6 @@ impl CommandPanel {
                 p.round_rect(dot, 3.5, faint(theme.accent, (0x70 as f32 + 0x8F as f32 * pulse(0.0)) as u8));
                 p.text("Live", RectF { x: dot.x + 11.0, w: side.w - 19.0, ..side }, &TextStyle { size: 10.5, weight: 600, color: theme.accent, ..TextStyle::default() });
             }
-        } else {
-            p.round_rect(side, side.h / 2.0, faint(theme.text, 0x18));
-            p.text("Links", side, &TextStyle { size: 10.5, weight: 600, color: theme.subtext, align: Align::Center, ..TextStyle::default() });
-            hits.push(HitRegion { rect: side, action: Action::Cmd(CmdAction::ModeLinks), drag: false });
         }
 
         let top = head.y + HEADER_H + 6.0;
@@ -1144,7 +1109,6 @@ impl Panel for CommandPanel {
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
         match self.mode {
             Mode::Commands => self.draw_commands(p, area, hits),
-            Mode::Links => self.draw_links(p, area, hits),
             Mode::History => self.draw_history(p, area, hits),
         }
     }
@@ -1158,42 +1122,29 @@ impl Panel for CommandPanel {
         }
     }
 
-    fn on_close(&mut self, ctx: &mut Ctx) {
+    fn on_close(&mut self, _ctx: &mut Ctx) {
         self.input.keys.release();
-        if self.mode == Mode::Links {
-            if let Some(links) = self.links.as_mut() {
-                links.on_close(ctx);
-            }
-        }
     }
 
     fn tick_ms(&self) -> Option<u32> {
-        if self.mode == Mode::Links {
-            self.links.as_ref().and_then(|l| l.tick_ms())
+        // The thinking dots move while Hermes works; the History view
+        // reads a session again while Hermes works on it.
+        if self.mode == Mode::History {
+            self.watching_live().then_some(100)
+        } else if self.asking > 0 {
+            Some(50)
         } else {
-            // The thinking dots move while Hermes works; the History view
-            // reads a session again while Hermes works on it.
-            if self.mode == Mode::History {
-                self.watching_live().then_some(100)
-            } else if self.asking > 0 {
-                Some(50)
-            } else {
-                self.shutdown.is_some().then_some(400)
-            }
+            self.shutdown.is_some().then_some(400)
         }
     }
 
     fn holds_open(&self) -> bool {
-        if self.mode == Mode::Links {
-            self.links.as_ref().is_some_and(|l| l.holds_open())
-        } else {
-            self.input.keys.has_keyboard()
-        }
+        self.input.keys.has_keyboard()
     }
 
     fn on_press(&mut self, x: f32, y: f32, ctx: &mut Ctx) -> bool {
-        if self.mode == Mode::Links {
-            return self.links.as_mut().is_some_and(|l| l.on_press(x, y, ctx));
+        if self.mode != Mode::Commands {
+            return false;
         }
         if self.input.press_near(x, y, 14.0, (INPUT_H - FONT * 1.4) / 2.0) {
             self.input.keys.focus(ctx.hwnd);
@@ -1203,11 +1154,7 @@ impl Panel for CommandPanel {
     }
 
     fn on_press_move(&mut self, x: f32, y: f32) {
-        if self.mode == Mode::Links {
-            if let Some(links) = self.links.as_mut() {
-                links.on_press_move(x, y);
-            }
-        } else {
+        if self.mode == Mode::Commands {
             self.input.drag(x, y);
         }
     }
@@ -1215,11 +1162,6 @@ impl Panel for CommandPanel {
     fn on_hover(&mut self, x: f32, y: f32) {
         self.over_list = self.mode == Mode::Commands && self.list_rect.contains(x, y);
         self.over_history = self.mode == Mode::History && self.history_rect.contains(x, y);
-        if self.mode == Mode::Links {
-            if let Some(links) = self.links.as_mut() {
-                links.on_hover(x, y);
-            }
-        }
     }
 
     fn on_wheel(&mut self, delta: i32) -> bool {
@@ -1270,27 +1212,11 @@ impl Panel for CommandPanel {
 
     fn on_action(&mut self, action: &Action, ctx: &mut Ctx) -> bool {
         let Action::Cmd(cmd) = action else {
-            if self.mode == Mode::Links && matches!(action, Action::Ai(_)) {
-                return self
-                    .links
-                    .as_mut()
-                    .is_some_and(|l| l.on_action(action, ctx));
-            }
             return false;
         };
         match cmd {
             CmdAction::Send => {
                 self.send();
-                true
-            }
-            CmdAction::ModeLinks => {
-                self.mode = Mode::Links;
-                self.input.keys.release();
-                if self.links.is_none() {
-                    let mut links = AiPanel::default();
-                    links.on_open(ctx);
-                    self.links = Some(links);
-                }
                 true
             }
             CmdAction::ModeCommands => {
@@ -1299,14 +1225,7 @@ impl Panel for CommandPanel {
                 true
             }
             CmdAction::ModeHistory => {
-                // While Hermes works, straight to what it is doing.
-                match super::hermes::current_session().filter(|_| self.asking > 0) {
-                    Some(id) => {
-                        self.history_title = self.last_asked().map_or_else(|| "Now".to_string(), str::to_string);
-                        self.open_history(Some(id));
-                    }
-                    None => self.open_history(None),
-                }
+                self.show_history();
                 true
             }
             CmdAction::HistoryOpen(what) => {
@@ -1450,13 +1369,7 @@ impl Panel for CommandPanel {
                 }
                 true
             }
-            _ => {
-                if self.mode == Mode::Links {
-                    self.links.as_mut().is_some_and(|l| l.on_event(event, ctx))
-                } else {
-                    false
-                }
-            }
+            _ => false,
         }
     }
 }

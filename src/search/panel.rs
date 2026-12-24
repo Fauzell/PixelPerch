@@ -78,6 +78,8 @@ pub enum SearchAction {
     /// Take one, or all, off what was opened before.
     Forget(usize),
     ForgetAll,
+    /// What Hermes has done, also long after the talk was left.
+    History,
 }
 
 #[derive(Default)]
@@ -546,12 +548,30 @@ impl SearchPanel {
         let clear_w = p.text_width(tr("Clear"), &st).ceil() + 18.0;
         let clear = RectF { x: head.x + head.w - clear_w + 9.0, w: clear_w, ..head };
         hits.push(HitRegion { rect: clear, action: Action::Search(SearchAction::ForgetAll), drag: false });
+        self.draw_history_chip(p, head, clear.x - 8.0, hits);
         let w = (list.w - COLUMN_GAP * (COLUMNS - 1) as f32) / COLUMNS as f32;
         let (_, row_h) = recent_fit(list.h - RECENT_HEAD);
         for i in 0..self.found.len().min(self.rows * COLUMNS) {
             let (column, row) = (i / self.rows, i % self.rows);
             let r = RectF { x: list.x + column as f32 * (w + COLUMN_GAP), y: list.y + RECENT_HEAD + row as f32 * row_h, w, h: row_h };
             self.draw_recent_row(p, r, i, hits);
+        }
+    }
+
+    /// Hermes' work, one click away however long ago the talk was left:
+    /// a chip in `head` that ends at `right`.
+    fn draw_history_chip(&self, p: &mut Painter, head: RectF, right: f32, hits: &mut Vec<HitRegion>) {
+        let theme = p.theme.clone();
+        if self.talk.is_some() && crate::ai::hermes::exe().is_some() {
+            let busy = self.talk.as_ref().is_some_and(|t| t.busy());
+            let label = if busy { "Hermes is working" } else { "Hermes history" };
+            let cst = TextStyle { size: 11.0, weight: 600, color: if busy { theme.accent } else { theme.text }, ..TextStyle::default() };
+            let w = p.text_width(label, &cst).ceil() + 34.0;
+            let chip = RectF { x: right - w, y: head.y + (head.h - 20.0) / 2.0, w, h: 20.0 };
+            p.round_rect(chip, 10.0, faint(if busy { theme.accent } else { theme.text }, if busy { 0x30 } else { 0x1A }));
+            p.icon('\u{E81C}', RectF { x: chip.x + 7.0, w: 14.0, ..chip }, 10.0, cst.color);
+            p.text(label, RectF { x: chip.x + 24.0, w: chip.w - 28.0, ..chip }, &cst);
+            hits.push(HitRegion { rect: chip, action: Action::Search(SearchAction::History), drag: false });
         }
     }
 
@@ -619,7 +639,9 @@ impl Panel for SearchPanel {
         }
         self.read_clips();
         let soon = self.left_talk.take().is_some_and(|at| at.elapsed() < KEEP_TALK);
-        if !self.talking && (soon || std::mem::take(&mut self.unread)) && self.talk.as_ref().is_some_and(|t| t.last_asked().is_some()) {
+        // Hermes still at it: the talk shows, however long ago it was left.
+        let busy = self.talk.as_ref().is_some_and(|t| t.busy());
+        if !self.talking && (soon || busy || std::mem::take(&mut self.unread)) && self.talk.as_ref().is_some_and(|t| t.last_asked().is_some()) {
             self.talking = true;
         }
         self.unread = false;
@@ -675,6 +697,10 @@ impl Panel for SearchPanel {
         self.rows = ((list.h / ROW_H).floor() as usize).max(1);
         if self.found.is_empty() {
             self.draw_hint(p, list);
+            if self.shows_recent() {
+                let head = RectF { x: list.x + 9.0, w: list.w - 18.0, h: RECENT_HEAD, ..list };
+                self.draw_history_chip(p, head, head.x + head.w, hits);
+            }
             return;
         }
         let content = self.found.len() as f32 * ROW_H;
@@ -728,6 +754,12 @@ impl Panel for SearchPanel {
             SearchAction::ForgetAll => {
                 self.recent.clear();
                 self.refresh();
+            }
+            SearchAction::History => {
+                let Some(talk) = self.talk.as_mut() else { return false };
+                self.field.release();
+                self.talking = true;
+                talk.show_history();
             }
         }
         true

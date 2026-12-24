@@ -17,7 +17,6 @@ pub mod picks;
 /// What a click in the command tab asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CmdAction {
-    ModeLinks,
     ModeCommands,
     /// What Hermes has done: its sessions.
     ModeHistory,
