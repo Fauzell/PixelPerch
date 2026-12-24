@@ -137,6 +137,14 @@ pub fn describe(hwnd: HWND) -> Option<TaskWindow> {
     Some(TaskWindow { hwnd: hwnd.0 as isize, title: title_of(hwnd), aumid, exe })
 }
 
+/// A known task window again, when only its title can have changed: no
+/// process or app id looked up (those cost far more, and an app that
+/// animates its title asks this many times a second). `None`: it no longer
+/// counts as a task.
+pub fn retitled(hwnd: HWND, known: &TaskWindow) -> Option<TaskWindow> {
+    counts_as_task(&facts(hwnd)).then(|| TaskWindow { title: title_of(hwnd), ..known.clone() })
+}
+
 /// The window as a task, or `None` when it shouldn't have a button.
 pub fn task(hwnd: HWND) -> Option<TaskWindow> {
     counts_as_task(&facts(hwnd)).then(|| describe(hwnd)).flatten()

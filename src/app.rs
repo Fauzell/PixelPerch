@@ -146,6 +146,12 @@ const POLL_MS: u32 = 33;
 /// closed island.
 const NEAR_POLL_MS: u32 = 16;
 const NEAR_DIP: f32 = 120.0;
+/// Farther than `FAR_DIP` from the closed island the cursor is looked at
+/// only this often: no pointer crosses that far in less than one look, so
+/// it is still at `POLL_MS` by the time it gets near (a third of the wakes
+/// of a pointer working elsewhere on the screen).
+const FAR_POLL_MS: u32 = 100;
+const FAR_DIP: f32 = 360.0;
 /// From Win32_UI_Controls; defined here to avoid pulling in that whole feature.
 const WM_MOUSELEAVE: u32 = 0x02A3;
 /// One wheel notch: a finger's swipe turns the tabs by this much.
@@ -2042,7 +2048,14 @@ impl App {
     /// from it, every `POLL_MS` (one call to GetCursorPos either way).
     fn pace_polling(&mut self, zone: RectI, pt: POINT) {
         let near = (NEAR_DIP * self.monitor.scale).round() as i32;
-        let ms = if near_zone(zone, near, pt.x, pt.y) { NEAR_POLL_MS } else { POLL_MS };
+        let far = (FAR_DIP * self.monitor.scale).round() as i32;
+        let ms = if near_zone(zone, near, pt.x, pt.y) {
+            NEAR_POLL_MS
+        } else if near_zone(zone, far, pt.x, pt.y) {
+            POLL_MS
+        } else {
+            FAR_POLL_MS
+        };
         if ms != self.poll_ms && self.polling {
             self.poll_ms = ms;
             unsafe {

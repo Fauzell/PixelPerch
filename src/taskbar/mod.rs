@@ -313,6 +313,9 @@ struct Host {
     start_was_open: bool,
     /// The app whose icon hops as it starts (`bounce.rs`).
     bounce: Option<bounce::Bounce>,
+    /// When each window was last read whole on a redraw: in between, only
+    /// its title is (`on_redraw`).
+    read_whole: std::collections::HashMap<isize, std::time::Instant>,
     /// Whether Windows' Search was open when its button was pressed.
     search_was_open: bool,
     /// The network as its button last showed it.
@@ -616,6 +619,7 @@ impl Host {
             quick_was_open: false,
             start_was_open: false,
             bounce: None,
+            read_whole: std::collections::HashMap::new(),
             search_was_open: false,
             net: net::link(),
             speed: None,
@@ -1324,7 +1328,7 @@ impl Host {
                 self.on_window(w);
                 self.look_again();
             }
-            Some(ShellEvent::Redraw(w)) => self.on_window(w),
+            Some(ShellEvent::Redraw(w)) => self.on_redraw(w),
             Some(ShellEvent::Destroyed(w)) => self.update_tasks(|t| t.remove(w)),
             // Our own dock, menus and flyouts coming forward change nothing.
             Some(ShellEvent::Activated(Some(h))) if self.is_ours(h) => {}
@@ -1371,6 +1375,27 @@ impl Host {
     }
 
     /// Re-reads one window: it gains, keeps or loses its button.
+    /// A window's title or icon changed. Read whole at most every
+    /// `REREAD_MS` (an app id can still come late); in between only the
+    /// title, as a title that animates (a spinner) asks many times a second.
+    fn on_redraw(&mut self, w: isize) {
+        const REREAD_MS: u128 = 2000;
+        let recent = self.read_whole.get(&w).is_some_and(|t| t.elapsed().as_millis() < REREAD_MS);
+        if recent && let Some(known) = self.tasks.window(w).cloned() {
+            let task = winwatch::retitled(HWND(w as *mut _), &known);
+            self.update_tasks(|t| match task {
+                Some(tw) => t.upsert(tw),
+                None => t.remove(w),
+            });
+            return;
+        }
+        if self.read_whole.len() > 256 {
+            self.read_whole.retain(|_, t| t.elapsed().as_millis() < REREAD_MS);
+        }
+        self.read_whole.insert(w, std::time::Instant::now());
+        self.on_window(w);
+    }
+
     fn on_window(&mut self, w: isize) {
         let task = winwatch::task(HWND(w as *mut _));
         self.update_tasks(|t| match task {
