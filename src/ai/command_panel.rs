@@ -911,14 +911,14 @@ impl CommandPanel {
         out
     }
 
-    /// Reads the list, or the steps of session `id`, again.
+    /// Reads the topics, or the steps of topic `key`, again.
     fn load_history(&mut self, want: Option<String>) {
         self.history_loading = true;
         self.history_at = Some(Instant::now());
         self.history_want = want.clone();
         match want {
-            Some(id) => super::history::load_steps(id, self.tx.clone()),
-            None => super::history::load_sessions(self.tx.clone()),
+            Some(key) => super::history::load_steps(key, self.busy(), self.tx.clone()),
+            None => super::history::load_topics(self.busy(), self.tx.clone()),
         }
     }
 
@@ -938,15 +938,15 @@ impl CommandPanel {
         match super::hermes::current_session().filter(|_| self.asking > 0) {
             Some(id) => {
                 self.history_title = self.last_asked().map_or_else(|| "Now".to_string(), str::to_string);
-                self.open_history(Some(id));
+                self.open_history(Some(format!("now:{id}")));
             }
             None => self.open_history(None),
         }
     }
 
-    /// The session being watched is the Island's, and Hermes is at it.
+    /// The topic in view is the one the Island is on, and Hermes is at it.
     fn watching_live(&self) -> bool {
-        self.asking > 0 && self.history_want.is_some() && self.history_want == super::hermes::current_session()
+        self.asking > 0 && self.history_want.as_deref().is_some_and(|w| w.starts_with("now:"))
     }
 
     fn draw_history(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
@@ -992,7 +992,6 @@ impl CommandPanel {
             return;
         };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-        let current = super::hermes::current_session();
         // Each row: its height, then how to draw it.
         let mut rows: Vec<HistoryRow> = Vec::new();
         match history {
@@ -1000,26 +999,25 @@ impl CommandPanel {
                 p.text(why, middle, &TextStyle { color: DANGER, ..quiet });
                 return;
             }
-            super::history::History::Sessions(list_s) if list_s.is_empty() => {
-                p.text("Hermes hasn't worked on anything yet.", middle, &quiet);
+            super::history::History::Topics(list_t) if list_t.is_empty() => {
+                p.text("Nothing worked on yet. Commands and quick questions aren't kept here.", middle, &quiet);
                 return;
             }
             super::history::History::Steps { moments, .. } if moments.is_empty() => {
-                p.text("Nothing done in this session yet.", middle, &quiet);
+                p.text("Nothing done on this topic yet.", middle, &quiet);
                 return;
             }
-            super::history::History::Sessions(list_s) => {
-                for s in list_s {
-                    let title = if s.title.is_empty() { "Untitled session".to_string() } else { s.title.clone() };
-                    let mut sub = format!("{} \u{00B7} {}", super::history::source_name(&s.source), super::history::ago(s.started, now));
-                    if s.tools > 0 {
-                        sub.push_str(&format!(" \u{00B7} {} steps", s.tools));
-                    } else if s.messages > 0 {
-                        sub.push_str(&format!(" \u{00B7} {} messages", s.messages));
+            super::history::History::Topics(list_t) => {
+                for t in list_t {
+                    let mut sub = format!("{} \u{00B7} {}", super::history::source_name(&t.source), super::history::ago(t.last, now));
+                    if t.questions > 1 {
+                        sub.push_str(&format!(" \u{00B7} {} questions", t.questions));
                     }
-                    let here = current.as_deref() == Some(s.id.as_str());
-                    let glyph = if here { '\u{E945}' } else { '\u{E81C}' };
-                    rows.push(HistoryRow { h: 38.0, glyph, strong: here, title, detail: sub, at: String::new(), open: Some((s.id.clone(), s.title.clone())) });
+                    if t.tools > 0 {
+                        sub.push_str(&format!(" \u{00B7} {} steps", t.tools));
+                    }
+                    let glyph = if t.here { '\u{E945}' } else { '\u{E81C}' };
+                    rows.push(HistoryRow { h: 38.0, glyph, strong: t.here, title: t.title.clone(), detail: sub, at: String::new(), open: Some((t.key.clone(), t.title.clone())) });
                 }
             }
             super::history::History::Steps { moments, .. } => {
@@ -1077,7 +1075,7 @@ impl CommandPanel {
                     p.text(&detail, RectF { x: text_x, y: r.y + 19.0, w: r.w - 36.0, h: 16.0 }, &dst);
                 }
                 if let Some((id, title)) = &row.open {
-                    let name = if title.is_empty() { "Untitled session".to_string() } else { title.clone() };
+                    let name = if title.is_empty() { "Untitled topic".to_string() } else { title.clone() };
                     hits.push(HitRegion { rect: r, action: Action::Cmd(CmdAction::HistoryOpen(format!("{id}\n{name}"))), drag: false });
                 }
             }
@@ -1280,7 +1278,7 @@ impl Panel for CommandPanel {
             }
             AppEvent::HermesHistory(h) => {
                 let fits = match h {
-                    super::history::History::Sessions(_) => self.history_want.is_none(),
+                    super::history::History::Topics(_) => self.history_want.is_none(),
                     super::history::History::Steps { id, .. } => self.history_want.as_deref() == Some(id.as_str()),
                     super::history::History::Failed(_) => true,
                 };
