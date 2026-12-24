@@ -279,6 +279,9 @@ pub struct Theme {
     /// A second colour: a plain island then runs from `tint` at its top left
     /// to this at its bottom right, so it isn't one flat colour.
     pub tint2: Option<Rgba>,
+    /// A thin edge of light round the shape, brightest along the top, as
+    /// liquid glass catches the light (owner's fork).
+    pub rim: bool,
     /// The user chose how solid it is: used as it is, even without a blur.
     #[serde(skip)]
     pub chosen: bool,
@@ -300,6 +303,7 @@ impl Default for Theme {
             subtext: WHITE_DIM,
             accent: ACCENT,
             tint2: None,
+            rim: false,
             chosen: false,
         }
     }
@@ -383,6 +387,7 @@ fn builtin_themes() -> [(&'static str, Theme); 11] {
                 subtext: INK_DIM,
                 accent: ACCENT,
                 tint2: None,
+                rim: false,
                 chosen: false,
             },
         ),

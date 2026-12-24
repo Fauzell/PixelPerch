@@ -20,7 +20,7 @@ use windows::UI::Color;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{
     AnimationIterationBehavior, CompositionBatchTypes, CompositionBrush, CompositionDrawingSurface, CompositionPropertySet, CompositionRoundedRectangleGeometry,
-    CompositionStretch, Compositor, ContainerVisual, SpriteVisual, Vector2KeyFrameAnimation, Vector3KeyFrameAnimation,
+    CompositionStretch, Compositor, ContainerVisual, ShapeVisual, SpriteVisual, Vector2KeyFrameAnimation, Vector3KeyFrameAnimation,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
@@ -49,6 +49,8 @@ pub struct IslandVisual {
     content: SpriteVisual,
     /// What holds the highlight; the content goes back above it.
     hl_layer: ContainerVisual,
+    /// The liquid-glass edge (`Theme::rim`).
+    rim: ShapeVisual,
     /// The content shows outside the shape (see `unclip_content`).
     unclipped: bool,
     /// The glass highlight under the hovered taskbar icon.
@@ -115,6 +117,31 @@ const DARK_MS: i64 = 350;
 /// both.
 /// From `from` at the top left to `to` at the bottom right of whatever it
 /// fills, sized with it (relative points).
+/// The liquid-glass edge: light along the top, faint down the sides, a
+/// little again at the bottom where light passes through (offset, alpha).
+const RIM_STOPS: [(f32, u8); 4] = [(0.0, 0x66), (0.3, 0x1A), (0.75, 0x0F), (1.0, 0x33)];
+/// Drawn on the shape's edge and half cut off by its clip: 1 px shows.
+const RIM_STROKE: f32 = 2.0;
+
+/// A thin edge of light that follows `geometry` as it springs.
+fn rim(c: &Compositor, geometry: &CompositionRoundedRectangleGeometry) -> Result<ShapeVisual> {
+    let v = c.CreateShapeVisual()?;
+    v.SetRelativeSizeAdjustment(Vector2 { x: 1.0, y: 1.0 })?;
+    let shape = c.CreateSpriteShapeWithGeometry(geometry)?;
+    shape.SetStrokeThickness(RIM_STROKE)?;
+    let g = c.CreateLinearGradientBrush()?;
+    g.SetStartPoint(Vector2 { x: 0.0, y: 0.0 })?;
+    g.SetEndPoint(Vector2 { x: 0.0, y: 1.0 })?;
+    let stops = g.ColorStops()?;
+    for (at, a) in RIM_STOPS {
+        stops.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, color(Rgba(0xFF, 0xFF, 0xFF, a)))?)?;
+    }
+    shape.SetStrokeBrush(&g)?;
+    v.Shapes()?.Append(&shape)?;
+    v.SetIsVisible(false)?;
+    Ok(v)
+}
+
 fn gradient(c: &Compositor, from: Rgba, to: Rgba) -> Result<CompositionBrush> {
     let g = c.CreateLinearGradientBrush()?;
     g.SetStartPoint(Vector2 { x: 0.0, y: 0.0 })?;
@@ -221,6 +248,8 @@ impl IslandVisual {
         kids.InsertAtTop(&cover)?;
         kids.InsertAtTop(&hl_layer)?;
         kids.InsertAtTop(&content)?;
+        let rim = rim(c, &geometry)?;
+        kids.InsertAtTop(&rim)?;
         let bars = c.CreateContainerVisual()?;
         bars.SetIsVisible(false)?;
         kids.InsertAtTop(&bars)?;
@@ -268,6 +297,7 @@ impl IslandVisual {
             hl_geo,
             hl_on: false,
             hl_layer,
+            rim,
             unclipped: false,
             bar,
             bar_geo,
@@ -323,6 +353,7 @@ impl IslandVisual {
     }
 
     pub fn set_theme(&mut self, t: &Theme) -> Result<()> {
+        self.rim.SetIsVisible(t.rim)?;
         let c = &self.dev_compositor;
         match t.backdrop {
             // No blur behind (transparency effects off, or Windows 10): show
