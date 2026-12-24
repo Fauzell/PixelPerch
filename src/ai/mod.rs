@@ -24,6 +24,8 @@ pub enum CmdAction {
     HistoryOpen(String),
     /// From a session's steps back to the list.
     HistoryBack,
+    /// Go on talking with Hermes about the topic in view.
+    HistoryContinue,
     Send,
     CancelShutdown,
     CancelAlarm,

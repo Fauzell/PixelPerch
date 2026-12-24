@@ -72,6 +72,31 @@ const EDGE_FADE: f32 = 18.0;
 const WHEEL_STEP: f32 = 34.0;
 /// How often a session Hermes is working on is read again while it shows.
 const HISTORY_LIVE: Duration = Duration::from_millis(2500);
+/// How many questions and answers of a topic the talk shows when it goes on with it.
+const TOPIC_ENTRIES: usize = 40;
+/// How much of a topic's last question and answer goes to Hermes with the next one.
+const TOPIC_CHARS: usize = 600;
+
+/// What Hermes is told of the History topic a question goes on with, in the
+/// Island's context (the History reads its first line back).
+fn topic_block(t: &super::history::Thread) -> String {
+    let cut = |s: &str| -> String {
+        let one = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        if one.chars().count() <= TOPIC_CHARS { one } else { format!("{}\u{2026}", one.chars().take(TOPIC_CHARS).collect::<String>()) }
+    };
+    let mut out = format!(
+        "{}{}\nIni melanjutkan topik \u{201C}{}\u{201D} dari History.\nPertanyaan terakhir di topik itu: \u{201C}{}\u{201D}\nJawaban terakhir Hermes di topik itu: \u{201C}{}\u{201D}\n",
+        super::history::TOPIC_LINE,
+        t.key,
+        t.title,
+        cut(&t.last_asked),
+        cut(&t.last_said)
+    );
+    if super::hermes::current_session().as_deref() != Some(t.session.as_str()) {
+        out.push_str(&format!("Topik itu dibahas di sesi Hermes {}; cari di riwayat sesi bila perlu detailnya.\n", t.session));
+    }
+    out
+}
 const DANGER: Rgba = Rgba(0xFF, 0x6B, 0x62, 0xFF);
 
 const HELP: &str = "Try: alarm 7 pagi \u{00B7} cari file laporan \u{00B7} shutdown 10 minutes \u{00B7} batal to cancel \u{00B7} anything else goes to Hermes (or start with ?) \u{00B7} /baru for a new talk";
@@ -194,6 +219,8 @@ pub struct CommandPanel {
     history_rect: RectF,
     history_end: f32,
     over_history: bool,
+    /// The History topic the talk goes on with, if one was picked.
+    thread: Option<super::history::Thread>,
 }
 
 impl CommandPanel {
@@ -235,6 +262,7 @@ impl CommandPanel {
             history_rect: RectF { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
             history_end: 0.0,
             over_history: false,
+            thread: None,
         };
         panel.load_alarm();
         panel
@@ -501,7 +529,11 @@ impl CommandPanel {
         self.step = "Thinking".into();
         self.live.clear();
         self.since = Some(Instant::now());
-        let question = super::picks::with_context(&prompt, &found);
+        let mut question = super::picks::with_context(&prompt, &found);
+        if let Some(t) = self.thread.as_mut() {
+            question.push_str(&topic_block(t));
+            t.last_asked = prompt.clone();
+        }
         self.named = found;
         super::hermes::ask(question, self.hermes_id, self.tx.clone());
     }
@@ -519,6 +551,7 @@ impl CommandPanel {
         if commands::new_talk(&text) && super::hermes::exe().is_some() {
             super::hermes::forget();
             self.entries.clear();
+            self.thread = None;
             self.push(Entry::Info("New talk with Hermes. The last one stays in Hermes' history.".into()));
             return;
         }
@@ -706,12 +739,14 @@ impl CommandPanel {
         let dot = RectF { x: head.x, y: head.y + (HEADER_H - 7.0) / 2.0, w: 7.0, h: 7.0 };
         let live = if self.asking > 0 { faint(theme.accent, (0x70 as f32 + 0x8F as f32 * pulse(0.0)) as u8) } else { faint(theme.text, if hermes { 0x99 } else { 0x40 }) };
         p.round_rect(dot, 3.5, live);
-        let title = if hermes { "Hermes" } else { "Commands" };
-        p.text(
-            title,
-            RectF { x: head.x + 13.0, y: head.y, w: 200.0, h: HEADER_H },
-            &TextStyle { size: 12.5, weight: 600, color: theme.text, ..TextStyle::default() },
-        );
+        let title = match (&self.thread, hermes) {
+            (Some(t), true) => format!("Hermes \u{00B7} {}", t.title),
+            (None, true) => "Hermes".to_string(),
+            _ => "Commands".to_string(),
+        };
+        let tst = TextStyle { size: 12.5, weight: 600, color: theme.text, ..TextStyle::default() };
+        let title = self.truncate(p, &title, &tst, (head.w - 13.0 - 62.0 - 10.0).max(40.0));
+        p.text(&title, RectF { x: head.x + 13.0, y: head.y, w: head.w - 13.0 - 72.0, h: HEADER_H }, &tst);
         // What Hermes has done: its sessions and the topics talked over.
         if hermes {
             let link = RectF { x: head.x + head.w - 62.0, y: head.y + 1.0, w: 62.0, h: HEADER_H - 2.0 };
@@ -944,6 +979,27 @@ impl CommandPanel {
         }
     }
 
+    /// The talk takes up the topic in view: its questions and answers, and
+    /// what goes to Hermes next names it.
+    fn continue_topic(&mut self) {
+        let Some(super::history::History::Steps { moments, thread: Some(thread), .. }) = &self.history else { return };
+        let mut talk: Vec<Entry> = moments
+            .iter()
+            .filter_map(|m| match m.kind {
+                super::history::Kind::Asked if !m.full.is_empty() => Some(Entry::User(m.full.clone())),
+                super::history::Kind::Said if !m.full.is_empty() => Some(Entry::Answer(m.full.clone())),
+                _ => None,
+            })
+            .collect();
+        let drop = talk.len().saturating_sub(TOPIC_ENTRIES);
+        talk.drain(..drop);
+        self.thread = Some(thread.clone());
+        self.entries = talk;
+        self.named.clear();
+        self.mode = Mode::Commands;
+        self.follow = true;
+    }
+
     /// The topic in view is the one the Island is on, and Hermes is at it.
     fn watching_live(&self) -> bool {
         self.asking > 0 && self.history_want.as_deref().is_some_and(|w| w.starts_with("now:"))
@@ -983,7 +1039,24 @@ impl CommandPanel {
         }
 
         let top = head.y + HEADER_H + 6.0;
-        self.history_rect = RectF { x: left, y: top, w: width, h: (area.y + area.h - 6.0 - top).max(LINE_H) };
+        // A topic's steps end with the way to go on talking about it.
+        let thread = match &self.history {
+            Some(super::history::History::Steps { thread: Some(t), .. }) if steps => Some(t.title.clone()),
+            _ => None,
+        };
+        let mut bottom = area.y + area.h - 6.0;
+        if thread.is_some() {
+            let bar = RectF { x: left, y: bottom - INPUT_H, w: width, h: INPUT_H };
+            p.round_rect(bar, INPUT_H / 2.0, faint(theme.text, 0x16));
+            p.icon('\u{E8BD}', RectF { x: bar.x + 10.0, w: 20.0, ..bar }, 12.0, theme.accent);
+            p.text("Continue this topic with Hermes\u{2026}", RectF { x: bar.x + 36.0, w: bar.w - 80.0, ..bar }, &TextStyle { size: FONT, color: theme.subtext, ..TextStyle::default() });
+            let go = RectF { x: bar.x + bar.w - INPUT_H, w: INPUT_H, ..bar };
+            p.round_rect(go, INPUT_H / 2.0, theme.accent);
+            p.icon('\u{E72A}', go, 12.0, Rgba(0xFF, 0xFF, 0xFF, 0xFF));
+            hits.push(HitRegion { rect: bar, action: Action::Cmd(CmdAction::HistoryContinue), drag: false });
+            bottom = bar.y - 8.0;
+        }
+        self.history_rect = RectF { x: left, y: top, w: width, h: (bottom - top).max(LINE_H) };
         let list = self.history_rect;
         let quiet = TextStyle { size: FONT, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
         let middle = RectF { x: list.x, y: list.y + list.h / 2.0 - LINE_H, w: list.w, h: LINE_H + 2.0 };
@@ -1236,6 +1309,11 @@ impl Panel for CommandPanel {
                 self.open_history(None);
                 true
             }
+            CmdAction::HistoryContinue => {
+                self.continue_topic();
+                self.input.keys.focus(ctx.hwnd);
+                true
+            }
             CmdAction::CancelShutdown => {
                 self.cancel_shutdown();
                 true
@@ -1317,6 +1395,9 @@ impl Panel for CommandPanel {
                 }
                 match answer {
                     Ok(text) => {
+                        if let Some(t) = self.thread.as_mut() {
+                            t.last_said = text.clone();
+                        }
                         let (text, acts) = super::act::take_acts(text);
                         let picks = super::picks::picks(&text, &self.named, &self.apps);
                         if !picks.text.is_empty() {
@@ -1400,7 +1481,7 @@ mod tests {
         panel.mode = Mode::History;
         panel.history_want = Some("island_1".into());
         panel.history_title = "rapikan folder docs/ssw per bidang".into();
-        let m = |kind, title: &str, detail: &str| Moment { at: 1_798_070_000.0, kind, title: title.into(), detail: detail.into() };
+        let m = |kind, title: &str, detail: &str| Moment { at: 1_798_070_000.0, kind, title: title.into(), detail: detail.into(), full: title.into() };
         panel.history = Some(History::Steps {
             id: "island_1".into(),
             moments: vec![
@@ -1412,8 +1493,22 @@ mod tests {
                 m(Kind::Asked, "cek lagi yang belum masuk", ""),
                 m(Kind::Tool, "search_files", "*.md"),
             ],
+            thread: Some(super::super::history::Thread {
+                key: "island_1#1".into(),
+                title: "rapikan folder docs/ssw per bidang".into(),
+                session: "island_1".into(),
+                last_asked: "cek lagi yang belum masuk".into(),
+                last_said: "Sudah dipindah per bidang SSW.".into(),
+            }),
         });
         crate::ui::painter::shot::tab(PanelId::Search, |p, area, hits| panel.draw(p, area, hits));
+        // Going on with it fills the talk with its questions and answers.
+        panel.continue_topic();
+        assert_eq!(panel.mode, Mode::Commands);
+        assert_eq!(panel.entries.first(), Some(&Entry::User("rapikan folder docs/ssw per bidang, bukan per kelompok".into())));
+        assert_eq!(panel.entries.len(), 3);
+        let block = topic_block(panel.thread.as_ref().unwrap());
+        assert!(block.starts_with("Topik History: island_1#1\n") && block.contains("Sudah dipindah"));
     }
 
     #[test]

@@ -25,6 +25,9 @@ const WAIT: Duration = Duration::from_secs(20);
 const CONTEXT_MARK: &str = "[Konteks dari Dynamic Island";
 /// Sessions Hermes imported from elsewhere are not its work.
 const IMPORTED: &str = "Imported from";
+/// The line in the Island's context that names the topic a question goes
+/// on with (`picks.rs` writes the context; the panel adds this line).
+pub const TOPIC_LINE: &str = "Topik History: ";
 /// A topic of the same session this recent takes a question that shares
 /// one word with it.
 const RECENT_SECS: f64 = 3.0 * 3600.0;
@@ -74,6 +77,20 @@ pub struct Moment {
     pub title: String,
     /// The tool's main argument, or more of the answer.
     pub detail: String,
+    /// The whole question or answer, to go on with the talk.
+    pub full: String,
+}
+
+/// A topic to go on with: where it was talked over, and how it ended.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thread {
+    /// The topic's own key (`<session>#<first message>`), never `now:`.
+    pub key: String,
+    pub title: String,
+    /// The session of its last turn.
+    pub session: String,
+    pub last_asked: String,
+    pub last_said: String,
 }
 
 /// One topic in the list.
@@ -96,7 +113,7 @@ pub struct Topic {
 #[derive(Clone, Debug)]
 pub enum History {
     Topics(Vec<Topic>),
-    Steps { id: String, moments: Vec<Moment> },
+    Steps { id: String, moments: Vec<Moment>, thread: Option<Thread> },
     Failed(String),
 }
 
@@ -114,6 +131,8 @@ pub struct Turn {
     /// How long the answers were, in characters.
     pub said: usize,
     pub moments: Vec<Moment>,
+    /// The topic it was asked to go on with, from the Island's context.
+    pub topic: Option<String>,
 }
 
 /// Reads the topics; the answer comes as `AppEvent::HermesHistory`.
@@ -133,7 +152,10 @@ pub fn load_topics(busy: bool, tx: EventSender) {
 pub fn load_steps(key: String, busy: bool, tx: EventSender) {
     std::thread::spawn(move || {
         let h = match turns() {
-            Ok(t) => History::Steps { moments: steps_of(&t, &key, busy), id: key },
+            Ok(t) => {
+                let (moments, thread) = steps_of(&t, &key, busy);
+                History::Steps { moments, thread, id: key }
+            }
             Err(e) => History::Failed(e),
         };
         tx.send(AppEvent::HermesHistory(h));
@@ -260,7 +282,7 @@ pub fn parse_turns(session: &str, source: &str, messages: &[Value]) -> Vec<Turn>
                     Said::Meanwhile(q) => {
                         if let Some(turn) = out.last_mut().filter(|_| !q.is_empty()) {
                             turn.last = turn.last.max(at);
-                            turn.moments.push(Moment { at, kind: Kind::Asked, title: cut(&q, DETAIL_CHARS), detail: String::new() });
+                            turn.moments.push(Moment { at, kind: Kind::Asked, title: cut(&q, DETAIL_CHARS), detail: String::new(), full: q.clone() });
                         }
                         continue;
                     }
@@ -270,8 +292,12 @@ pub fn parse_turns(session: &str, source: &str, messages: &[Value]) -> Vec<Turn>
                     continue;
                 }
                 let start = m.get("id").map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string)).unwrap_or_default();
-                let moment = Moment { at, kind: Kind::Asked, title: cut(&asked, DETAIL_CHARS), detail: String::new() };
-                out.push(Turn { session: session.into(), source: source.into(), start, asked, first: at, last: at, tools: 0, said: 0, moments: vec![moment] });
+                let moment = Moment { at, kind: Kind::Asked, title: cut(&asked, DETAIL_CHARS), detail: String::new(), full: asked.clone() };
+                let topic = content
+                    .split(CONTEXT_MARK)
+                    .nth(1)
+                    .and_then(|ctx| ctx.lines().find_map(|l| l.trim().strip_prefix(TOPIC_LINE)).map(|k| k.trim().to_string()));
+                out.push(Turn { session: session.into(), source: source.into(), start, asked, first: at, last: at, tools: 0, said: 0, moments: vec![moment], topic });
             }
             "assistant" => {
                 let Some(turn) = out.last_mut() else { continue };
@@ -285,14 +311,14 @@ pub fn parse_turns(session: &str, source: &str, messages: &[Value]) -> Vec<Turn>
                     let label = super::hermes::tool_label(&name);
                     let title = if label == "Working" { name } else { format!("{label} ({name})") };
                     turn.tools += 1;
-                    turn.moments.push(Moment { at, kind: Kind::Tool, title, detail: tool_detail(&text(f, "arguments")) });
+                    turn.moments.push(Moment { at, kind: Kind::Tool, title, detail: tool_detail(&text(f, "arguments")), full: String::new() });
                 }
                 let said = super::hermes::plain(content.trim());
                 turn.said += said.chars().count();
                 let mut lines = said.lines().map(str::trim).filter(|l| !l.is_empty());
                 if let Some(first) = lines.next() {
                     let rest = one_line(&lines.collect::<Vec<_>>().join(" "));
-                    turn.moments.push(Moment { at, kind: Kind::Said, title: cut(first, DETAIL_CHARS), detail: cut(&rest, DETAIL_CHARS) });
+                    turn.moments.push(Moment { at, kind: Kind::Said, title: cut(first, DETAIL_CHARS), detail: cut(&rest, DETAIL_CHARS), full: said.trim().to_string() });
                 }
             }
             "tool" => {
@@ -344,7 +370,8 @@ pub fn group(turns: &[Turn], open: Option<usize>) -> Vec<Vec<usize>> {
     // The topic each session's last kept turn went to.
     let mut last_in: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for (i, t) in turns.iter().enumerate() {
-        if Some(i) != open && is_brief(t) {
+        // A question that goes on with a topic stays, however short.
+        if Some(i) != open && t.topic.is_none() && is_brief(t) {
             continue;
         }
         let w = words(&t.asked);
@@ -352,7 +379,11 @@ pub fn group(turns: &[Turn], open: Option<usize>) -> Vec<Vec<usize>> {
         // "sampai mana?", "lanjutkan": goes on with the session's last topic,
         // however long after; alone it is no topic.
         let follow_up = t.asked.split_whitespace().count() <= FOLLOW_WORDS && w.len() <= 1;
-        let same = if follow_up {
+        // Asked to go on with a topic from the History: it goes there.
+        let named = t.topic.as_deref().and_then(|key| topics.iter().position(|b| key_of(&turns[b.members[0]]) == key));
+        let same = if let Some(k) = named {
+            Some(k)
+        } else if follow_up {
             match before {
                 Some(k) => Some(k),
                 None if Some(i) == open => None,
@@ -463,8 +494,9 @@ pub fn topics(turns: &[Turn], busy: bool, current: Option<&str>) -> Vec<Topic> {
         .collect()
 }
 
-/// The steps of the topic `key` names, oldest first.
-pub fn steps_of(turns: &[Turn], key: &str, busy: bool) -> Vec<Moment> {
+/// The steps of the topic `key` names, oldest first, and how to go on
+/// with it.
+pub fn steps_of(turns: &[Turn], key: &str, busy: bool) -> (Vec<Moment>, Option<Thread>) {
     let now = key.strip_prefix("now:");
     let latest = last_of(turns, now);
     let open = latest.filter(|_| busy);
@@ -475,7 +507,18 @@ pub fn steps_of(turns: &[Turn], key: &str, busy: bool) -> Vec<Moment> {
         (Some(_), None) => Vec::new(),
         _ => groups.into_iter().find(|g| key_of(&turns[g[0]]) == key).unwrap_or_default(),
     };
-    members.iter().flat_map(|&i| turns[i].moments.iter().cloned()).collect()
+    let moments: Vec<Moment> = members.iter().flat_map(|&i| turns[i].moments.iter().cloned()).collect();
+    let thread = members.last().map(|&l| {
+        let last_said = moments.iter().rev().find(|m| m.kind == Kind::Said).map(|m| m.full.clone()).unwrap_or_default();
+        Thread {
+            key: key_of(&turns[members[0]]),
+            title: cut(&turns[lead_of(turns, &members)].asked, 120),
+            session: turns[l].session.clone(),
+            last_asked: turns[l].asked.clone(),
+            last_said,
+        }
+    });
+    (moments, thread)
 }
 
 /// "now", "12 min ago", "3 h ago", "yesterday", "5 days ago".
@@ -508,7 +551,7 @@ mod tests {
     use serde_json::json;
 
     fn turn(session: &str, at: f64, asked: &str, tools: u32, said: usize) -> Turn {
-        Turn { session: session.into(), source: "api_server".into(), start: format!("{at}"), asked: asked.into(), first: at, last: at + 30.0, tools, said, moments: Vec::new() }
+        Turn { session: session.into(), source: "api_server".into(), start: format!("{at}"), asked: asked.into(), first: at, last: at + 30.0, tools, said, moments: Vec::new(), topic: None }
     }
 
     #[test]
@@ -568,7 +611,19 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert!(list[0].here && list[0].key == "now:island" && !list[1].here);
         assert_eq!(list[1].key, "island#0");
-        assert_eq!(steps_of(&t, "now:island", true).len(), 0, "the test turns have no moments");
+        let (moments, thread) = steps_of(&t, "now:island", true);
+        assert!(moments.is_empty(), "the test turns have no moments");
+        assert_eq!(thread.map(|t| t.key).as_deref(), Some("island#50000"));
+    }
+
+    #[test]
+    fn a_question_that_goes_on_with_a_topic_joins_it_however_short() {
+        let m = vec![json!({"id": 9, "role": "user", "content": "ok lanjut\n\n[Konteks dari Dynamic Island, jangan diulang]\nTopik History: island#0\n", "timestamp": 99_999.0})];
+        let mut t = vec![turn("island", 0.0, "debloat windows startup services", 9, 700), turn("island", 50_000.0, "install blender lewat terminal", 6, 500)];
+        let asked = parse_turns("island", "api_server", &m);
+        assert_eq!((asked[0].asked.as_str(), asked[0].topic.as_deref()), ("ok lanjut", Some("island#0")));
+        t.extend(asked);
+        assert_eq!(group(&t, None), vec![vec![0, 2], vec![1]]);
     }
 
     #[test]
