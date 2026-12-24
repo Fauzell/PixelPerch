@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_ESCAPE, VK_RETURN, VK_SHIFT};
 
 use super::CmdAction;
 use super::commands::{self, Intent};
@@ -67,6 +67,8 @@ fn now_ms() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
 }
 const INPUT_H: f32 = 32.0;
+/// The field grows with what is typed, up to this many lines; more scroll.
+const INPUT_LINES: usize = 3;
 /// How far bubbles fade at an edge they are scrolled under.
 const EDGE_FADE: f32 = 18.0;
 const WHEEL_STEP: f32 = 34.0;
@@ -776,9 +778,14 @@ impl CommandPanel {
             top += 26.0;
         }
 
-        // The field at the bottom: a pill, and a round button beside it.
-        let input_y = area.y + area.h - INPUT_H - 6.0;
-        let pill = RectF { x: left, y: input_y, w: width - INPUT_H - 8.0, h: INPUT_H };
+        // The field at the bottom: a pill, and a round button beside it. It
+        // grows upward with each line typed or wrapped, up to INPUT_LINES.
+        let line = FONT * 1.4;
+        let pill_w = width - INPUT_H - 8.0;
+        let rows = self.input.lines_at(p, pill_w - 28.0, FONT).min(INPUT_LINES);
+        let pill_h = INPUT_H + (rows - 1) as f32 * line;
+        let input_y = area.y + area.h - pill_h - 6.0;
+        let pill = RectF { x: left, y: input_y, w: pill_w, h: pill_h };
         p.round_rect(pill, INPUT_H / 2.0, faint(theme.text, if self.input.keys.active() { 0x22 } else { 0x16 }));
         let hint = if self.asking > 0 {
             "Hermes is thinking\u{2026}"
@@ -787,12 +794,12 @@ impl CommandPanel {
         } else {
             "Type a command\u{2026}"
         };
-        // One line, in the middle of the pill: the words sit where the eye
+        // The lines in the middle of the pill: the words sit where the eye
         // expects them, not at its top.
-        let line = FONT * 1.4;
-        let field = RectF { x: pill.x + 14.0, y: pill.y + (pill.h - line) / 2.0, w: pill.w - 28.0, h: line };
+        let field = RectF { x: pill.x + 14.0, y: pill.y + (INPUT_H - line) / 2.0, w: pill.w - 28.0, h: rows as f32 * line };
         self.input.draw(p, field, hint, FONT);
-        let btn = RectF { x: pill.x + pill.w + 8.0, y: input_y, w: INPUT_H, h: INPUT_H };
+        // The button stays by the last line.
+        let btn = RectF { x: pill.x + pill.w + 8.0, y: pill.y + pill.h - INPUT_H, w: INPUT_H, h: INPUT_H };
         let (glyph, action, fill) = if self.shutdown.is_some() {
             ('\u{E711}', CmdAction::CancelShutdown, DANGER)
         } else if self.alarm.is_some() && self.input.text().trim().is_empty() {
@@ -1259,19 +1266,26 @@ impl Panel for CommandPanel {
 
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         if self.mode == Mode::Commands && self.input.keys.active() {
-            self.input.on_char(c, ctx.hwnd);
+            // Enter was taken as a key (send, or a new line with Shift).
+            if c != '\r' && c != '\n' {
+                self.input.on_char(c, ctx.hwnd);
+            }
             true
         } else {
             false
         }
     }
 
-    fn on_key(&mut self, key: VIRTUAL_KEY, _ctx: &mut Ctx) -> bool {
+    fn on_key(&mut self, key: VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
         if self.mode != Mode::Commands || !self.input.keys.active() {
             return false;
         }
         if key == VK_RETURN {
-            self.send();
+            if unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0 {
+                self.input.on_char('\n', ctx.hwnd);
+            } else {
+                self.send();
+            }
             return true;
         }
         if key == VK_ESCAPE {
@@ -1521,6 +1535,7 @@ mod tests {
             Entry::Answer("Bisa. PixelPerch punya beberapa pengaturan yang sering diubah: tema island, urutan tab, tombol pintas, dan perilaku dock. Mau saya set apa dulu: tema (gelap/terang), bahasa UI, atau GPU/rendering? Kalau mau saya pilihkan sendiri, saya akan pakai tema default + GPU otomatis.".into()),
             Entry::User("apa nama HP saya? cek riwayat".into()),
         ];
+        panel.input.set("saya ingin membuat project yang mendagangkan barang bekas, apakah anda bisa handle project tersebut dari awal sampai bisa dipakai, termasuk halaman admin dan laporan penjualan bulanan?");
         panel.asking = 1;
         panel.step = "Looking through past talks \u{00B7} recall: \"HP nama handphone POCO\"".into();
         panel.live = "POCO X7 Pro (Android 16), terhubung lewat".into();

@@ -338,7 +338,7 @@ copies ask the newest release for `update-arm64.json`.
   dropped (`plain`). The tab is a talk (`bubbles` in
   `ai/command_panel.rs`): the user's lines in accent bubbles on the right,
   answers on the left, files as rows that open, dots while Hermes thinks,
-  a pill field with a round send button; all placed from `area`, never
+  a pill field with a round send button that grows upward to three lines (`INPUT_LINES`; Shift+Enter is a new line, Enter's own WM_CHAR is swallowed); all placed from `area`, never
   from the window's top (it once drew over the tab row). Hermes' own
   memory of the owner (`%LOCALAPPDATA%\hermes\memories`, skill
   `pribadi/konteks-pemilik`, the owner's Claude Code sessions imported

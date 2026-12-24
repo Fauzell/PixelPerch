@@ -211,6 +211,17 @@ impl TextBox {
         }
     }
 
+    /// How many lines the text takes at width `w`, at least one.
+    pub fn lines_at(&self, p: &Painter, w: f32, size: f32) -> usize {
+        let st = TextStyle { size, ..TextStyle::default() };
+        let Some(layout) = p.lines(self.text(), w, &st) else { return 1 };
+        let mut m = Default::default();
+        if unsafe { layout.GetMetrics(&mut m) }.is_err() {
+            return 1;
+        }
+        (m.lineCount as usize).max(1)
+    }
+
     pub fn on_wheel(&mut self, delta: i32) {
         self.scroll -= delta as f32 / 120.0 * WHEEL_STEP;
     }
