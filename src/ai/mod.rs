@@ -11,6 +11,7 @@ pub mod act;
 pub mod find;
 pub mod hermes;
 pub mod history;
+pub mod history_view;
 pub mod panel;
 pub mod picks;
 
@@ -20,10 +21,12 @@ pub enum CmdAction {
     ModeCommands,
     /// What Hermes has done: its sessions.
     ModeHistory,
-    /// The steps of one Hermes session.
+    /// A topic picked in the History, by its key.
     HistoryOpen(String),
-    /// From a session's steps back to the list.
-    HistoryBack,
+    /// A step picked in the History.
+    HistoryStep(usize),
+    /// Read the History again.
+    HistoryRefresh,
     /// Go on talking with Hermes about the topic in view.
     HistoryContinue,
     Send,

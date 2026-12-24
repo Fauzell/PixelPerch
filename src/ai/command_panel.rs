@@ -8,7 +8,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_ESCAPE, VK_RETURN, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, VIRTUAL_KEY, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+};
+
+use super::history_view::{HistoryView, Key as HKey, Outcome, Pane};
 
 use super::CmdAction;
 use super::commands::{self, Intent};
@@ -209,18 +213,8 @@ pub struct CommandPanel {
     step: String,
     live: String,
     since: Option<Instant>,
-    /// The History view: what was read, what is wanted (a session's steps,
-    /// or the list), and how it scrolls.
-    history: Option<super::history::History>,
-    history_want: Option<String>,
-    history_title: String,
-    history_loading: bool,
-    history_at: Option<Instant>,
-    history_scroll: f32,
-    history_follow: bool,
-    history_rect: RectF,
-    history_end: f32,
-    over_history: bool,
+    /// What Hermes has done, as a terminal app shows it.
+    hview: HistoryView,
     /// The History topic the talk goes on with, if one was picked.
     thread: Option<super::history::Thread>,
 }
@@ -254,16 +248,7 @@ impl CommandPanel {
             step: String::new(),
             live: String::new(),
             since: None,
-            history: None,
-            history_want: None,
-            history_title: String::new(),
-            history_loading: false,
-            history_at: None,
-            history_scroll: 0.0,
-            history_follow: false,
-            history_rect: RectF { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
-            history_end: 0.0,
-            over_history: false,
+            hview: HistoryView::default(),
             thread: None,
         };
         panel.load_alarm();
@@ -953,43 +938,23 @@ impl CommandPanel {
         out
     }
 
-    /// Reads the topics, or the steps of topic `key`, again.
-    fn load_history(&mut self, want: Option<String>) {
-        self.history_loading = true;
-        self.history_at = Some(Instant::now());
-        self.history_want = want.clone();
-        match want {
-            Some(key) => super::history::load_steps(key, self.busy(), self.tx.clone()),
-            None => super::history::load_topics(self.busy(), self.tx.clone()),
-        }
-    }
-
-    fn open_history(&mut self, want: Option<String>) {
+    /// What Hermes has done, as a terminal app shows it; the keyboard
+    /// drives it, so it takes the keyboard.
+    pub fn show_history(&mut self, hwnd: windows::Win32::Foundation::HWND) {
         self.mode = Mode::History;
-        self.input.keys.release();
-        if want != self.history_want {
-            self.history = None;
-            self.history_scroll = 0.0;
-        }
-        self.history_follow = want.is_some();
-        self.load_history(want);
+        self.input.keys.focus(hwnd);
+        self.hview.open(self.busy(), &self.tx);
     }
 
-    /// What Hermes has done; while it works, straight to what it is doing.
-    pub fn show_history(&mut self) {
-        match super::hermes::current_session().filter(|_| self.asking > 0) {
-            Some(id) => {
-                self.history_title = self.last_asked().map_or_else(|| "Now".to_string(), str::to_string);
-                self.open_history(Some(format!("now:{id}")));
-            }
-            None => self.open_history(None),
-        }
+    /// The History shows: Esc is its own.
+    pub fn in_history(&self) -> bool {
+        self.mode == Mode::History
     }
 
     /// The talk takes up the topic in view: its questions and answers, and
     /// what goes to Hermes next names it.
     fn continue_topic(&mut self) {
-        let Some(super::history::History::Steps { moments, thread: Some(thread), .. }) = &self.history else { return };
+        let Some((thread, moments)) = self.hview.thread() else { return };
         let mut talk: Vec<Entry> = moments
             .iter()
             .filter_map(|m| match m.kind {
@@ -1007,176 +972,24 @@ impl CommandPanel {
         self.follow = true;
     }
 
-    /// The topic in view is the one the Island is on, and Hermes is at it.
-    fn watching_live(&self) -> bool {
-        self.asking > 0 && self.history_want.as_deref().is_some_and(|w| w.starts_with("now:"))
+    /// A key in the History, and what it asks of the talk.
+    fn history_key(&mut self, k: HKey, hwnd: windows::Win32::Foundation::HWND) -> bool {
+        let busy = self.busy();
+        match self.hview.key(k, busy, &self.tx) {
+            Outcome::Nothing => false,
+            Outcome::Redraw => true,
+            Outcome::Continue => {
+                self.continue_topic();
+                self.input.keys.focus(hwnd);
+                true
+            }
+            Outcome::Back => {
+                self.mode = Mode::Commands;
+                self.input.keys.focus(hwnd);
+                true
+            }
+        }
     }
-
-    fn draw_history(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
-        let theme = p.theme.clone();
-        let left = area.x + PAD;
-        let width = area.w - 2.0 * PAD;
-        let steps = self.history_want.is_some();
-        if self.watching_live()
-            && !self.history_loading
-            && self.history_at.is_none_or(|t| t.elapsed() >= HISTORY_LIVE)
-        {
-            self.load_history(self.history_want.clone());
-        }
-
-        // Header: back, what this is, and on the list the way to the tiles.
-        let head = RectF { x: left, y: area.y + 2.0, w: width, h: HEADER_H };
-        let b = RectF { x: head.x - 4.0, y: head.y, w: 24.0, h: HEADER_H };
-        p.icon('\u{E76B}', b, 11.0, theme.text);
-        let back = if steps { CmdAction::HistoryBack } else { CmdAction::ModeCommands };
-        hits.push(HitRegion { rect: b, action: Action::Cmd(back), drag: false });
-        let title = if steps { self.history_title.clone() } else { "Hermes history".to_string() };
-        let right_w = 56.0;
-        let tst = TextStyle { size: 12.5, weight: 600, color: theme.text, ..TextStyle::default() };
-        let title = self.truncate(p, &title, &tst, head.w - 22.0 - right_w - 8.0);
-        p.text(&title, RectF { x: head.x + 22.0, y: head.y, w: head.w - 22.0 - right_w - 8.0, h: HEADER_H }, &tst);
-        let side = RectF { x: head.x + head.w - right_w, y: head.y + 1.0, w: right_w, h: HEADER_H - 2.0 };
-        if steps {
-            // Live while Hermes works on it.
-            if self.watching_live() {
-                let dot = RectF { x: side.x + 8.0, y: side.y + (side.h - 7.0) / 2.0, w: 7.0, h: 7.0 };
-                p.round_rect(dot, 3.5, faint(theme.accent, (0x70 as f32 + 0x8F as f32 * pulse(0.0)) as u8));
-                p.text("Live", RectF { x: dot.x + 11.0, w: side.w - 19.0, ..side }, &TextStyle { size: 10.5, weight: 600, color: theme.accent, ..TextStyle::default() });
-            }
-        }
-
-        let top = head.y + HEADER_H + 6.0;
-        // A topic's steps end with the way to go on talking about it.
-        let thread = match &self.history {
-            Some(super::history::History::Steps { thread: Some(t), .. }) if steps => Some(t.title.clone()),
-            _ => None,
-        };
-        let mut bottom = area.y + area.h - 6.0;
-        if thread.is_some() {
-            let bar = RectF { x: left, y: bottom - INPUT_H, w: width, h: INPUT_H };
-            p.round_rect(bar, INPUT_H / 2.0, faint(theme.text, 0x16));
-            p.icon('\u{E8BD}', RectF { x: bar.x + 10.0, w: 20.0, ..bar }, 12.0, theme.accent);
-            p.text("Continue this topic with Hermes\u{2026}", RectF { x: bar.x + 36.0, w: bar.w - 80.0, ..bar }, &TextStyle { size: FONT, color: theme.subtext, ..TextStyle::default() });
-            let go = RectF { x: bar.x + bar.w - INPUT_H, w: INPUT_H, ..bar };
-            p.round_rect(go, INPUT_H / 2.0, theme.accent);
-            p.icon('\u{E72A}', go, 12.0, Rgba(0xFF, 0xFF, 0xFF, 0xFF));
-            hits.push(HitRegion { rect: bar, action: Action::Cmd(CmdAction::HistoryContinue), drag: false });
-            bottom = bar.y - 8.0;
-        }
-        self.history_rect = RectF { x: left, y: top, w: width, h: (bottom - top).max(LINE_H) };
-        let list = self.history_rect;
-        let quiet = TextStyle { size: FONT, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
-        let middle = RectF { x: list.x, y: list.y + list.h / 2.0 - LINE_H, w: list.w, h: LINE_H + 2.0 };
-        let Some(history) = &self.history else {
-            p.text(if self.history_loading { "Reading Hermes' history\u{2026}" } else { "" }, middle, &quiet);
-            return;
-        };
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-        // Each row: its height, then how to draw it.
-        let mut rows: Vec<HistoryRow> = Vec::new();
-        match history {
-            super::history::History::Failed(why) => {
-                p.text(why, middle, &TextStyle { color: DANGER, ..quiet });
-                return;
-            }
-            super::history::History::Topics(list_t) if list_t.is_empty() => {
-                p.text("Nothing worked on yet. Commands and quick questions aren't kept here.", middle, &quiet);
-                return;
-            }
-            super::history::History::Steps { moments, .. } if moments.is_empty() => {
-                p.text("Nothing done on this topic yet.", middle, &quiet);
-                return;
-            }
-            super::history::History::Topics(list_t) => {
-                for t in list_t {
-                    let mut sub = format!("{} \u{00B7} {}", super::history::source_name(&t.source), super::history::ago(t.last, now));
-                    if t.questions > 1 {
-                        sub.push_str(&format!(" \u{00B7} {} questions", t.questions));
-                    }
-                    if t.tools > 0 {
-                        sub.push_str(&format!(" \u{00B7} {} steps", t.tools));
-                    }
-                    let glyph = if t.here { '\u{E945}' } else { '\u{E81C}' };
-                    rows.push(HistoryRow { h: 38.0, glyph, strong: t.here, title: t.title.clone(), detail: sub, at: String::new(), open: Some((t.key.clone(), t.title.clone())) });
-                }
-            }
-            super::history::History::Steps { moments, .. } => {
-                for m in moments {
-                    let glyph = match m.kind {
-                        super::history::Kind::Asked => '\u{E77B}',
-                        super::history::Kind::Tool => '\u{E756}',
-                        super::history::Kind::Said => '\u{E8BD}',
-                    };
-                    let at = chrono::Local
-                        .timestamp_opt(m.at as i64, 0)
-                        .single()
-                        .map(|t| t.format("%H:%M").to_string())
-                        .unwrap_or_default();
-                    let h = if m.detail.is_empty() { 24.0 } else { 38.0 };
-                    rows.push(HistoryRow { h, glyph, strong: m.kind == super::history::Kind::Asked, title: m.title.clone(), detail: m.detail.clone(), at, open: None });
-                }
-            }
-        }
-
-        let total: f32 = rows.iter().map(|r| r.h).sum();
-        let max = (total - list.h).max(0.0);
-        self.history_end = max;
-        if self.history_follow {
-            self.history_scroll = max;
-        }
-        self.history_scroll = self.history_scroll.clamp(0.0, max);
-        let (fade_top, fade_bottom) = (if self.history_scroll > 0.5 { EDGE_FADE } else { 0.0 }, if self.history_scroll < max - 0.5 { EDGE_FADE } else { 0.0 });
-        p.push_fade(list, fade_top, fade_bottom);
-        let mut y = list.y - self.history_scroll;
-        let at_st = TextStyle { size: 10.0, color: theme.subtext, align: Align::Right, ..TextStyle::default() };
-        for row in &rows {
-            if y + row.h >= list.y && y <= list.y + list.h {
-                let r = RectF { x: list.x, y, w: list.w, h: row.h - 2.0 };
-                if row.open.is_some() {
-                    p.round_rect(r, 9.0, faint(theme.text, if row.strong { 0x1E } else { 0x10 }));
-                } else if row.strong {
-                    p.round_rect(r, 9.0, faint(theme.accent, 0x26));
-                }
-                let color = if row.strong { theme.accent } else { theme.subtext };
-                p.icon(row.glyph, RectF { x: r.x + 6.0, y: r.y, w: 16.0, h: if row.detail.is_empty() { r.h } else { 22.0 } }, 11.0, color);
-                let text_x = r.x + 28.0;
-                let at_w = if row.at.is_empty() { 0.0 } else { 36.0 };
-                let room = r.w - 28.0 - 8.0 - at_w;
-                let tst = TextStyle { size: 11.5, weight: if row.strong || row.open.is_some() { 600 } else { 500 }, color: theme.text, ..TextStyle::default() };
-                let title = self.truncate(p, &row.title, &tst, room);
-                let line_h = if row.detail.is_empty() { r.h } else { 20.0 };
-                p.text(&title, RectF { x: text_x, y: r.y + if row.detail.is_empty() { 0.0 } else { 2.0 }, w: room, h: line_h }, &tst);
-                if !row.at.is_empty() {
-                    p.text(&row.at, RectF { x: r.x + r.w - at_w - 6.0, y: r.y + 2.0, w: at_w, h: 18.0 }, &at_st);
-                }
-                if !row.detail.is_empty() {
-                    let dst = TextStyle { size: 10.5, color: theme.subtext, ..TextStyle::default() };
-                    let detail = self.truncate(p, &row.detail, &dst, r.w - 28.0 - 8.0);
-                    p.text(&detail, RectF { x: text_x, y: r.y + 19.0, w: r.w - 36.0, h: 16.0 }, &dst);
-                }
-                if let Some((id, title)) = &row.open {
-                    let name = if title.is_empty() { "Untitled topic".to_string() } else { title.clone() };
-                    hits.push(HitRegion { rect: r, action: Action::Cmd(CmdAction::HistoryOpen(format!("{id}\n{name}"))), drag: false });
-                }
-            }
-            y += row.h;
-        }
-        p.pop_fade();
-    }
-}
-
-/// One row of the History view.
-struct HistoryRow {
-    h: f32,
-    glyph: char,
-    /// The Island's session, or a question asked.
-    strong: bool,
-    title: String,
-    detail: String,
-    /// The time, for a step.
-    at: String,
-    /// A session's id and title, to open its steps.
-    open: Option<(String, String)>,
 }
 
 impl Panel for CommandPanel {
@@ -1187,7 +1000,10 @@ impl Panel for CommandPanel {
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
         match self.mode {
             Mode::Commands => self.draw_commands(p, area, hits),
-            Mode::History => self.draw_history(p, area, hits),
+            Mode::History => {
+                let busy = self.busy();
+                self.hview.draw(p, area, hits, busy, &self.tx);
+            }
         }
     }
 
@@ -1195,8 +1011,10 @@ impl Panel for CommandPanel {
         if self.mode == Mode::Commands {
             self.input.keys.focus(ctx.hwnd);
         }
-        if self.mode == Mode::History && !self.history_loading {
-            self.load_history(self.history_want.clone());
+        if self.mode == Mode::History {
+            self.input.keys.focus(ctx.hwnd);
+            let busy = self.busy();
+            self.hview.key(HKey::Refresh, busy, &self.tx);
         }
     }
 
@@ -1208,7 +1026,7 @@ impl Panel for CommandPanel {
         // The thinking dots move while Hermes works; the History view
         // reads a session again while Hermes works on it.
         if self.mode == Mode::History {
-            self.watching_live().then_some(100)
+            self.hview.tick_ms(self.busy())
         } else if self.asking > 0 {
             Some(50)
         } else {
@@ -1239,18 +1057,14 @@ impl Panel for CommandPanel {
 
     fn on_hover(&mut self, x: f32, y: f32) {
         self.over_list = self.mode == Mode::Commands && self.list_rect.contains(x, y);
-        self.over_history = self.mode == Mode::History && self.history_rect.contains(x, y);
+        if self.mode == Mode::History {
+            self.hview.hover(x, y);
+        }
     }
 
     fn on_wheel(&mut self, delta: i32) -> bool {
         if self.mode == Mode::History {
-            if !self.over_history {
-                return false;
-            }
-            self.history_scroll -= delta as f32 / 120.0 * WHEEL_STEP;
-            // Back at the bottom, it follows new steps again.
-            self.history_follow = delta < 0 && self.history_want.is_some() && self.history_scroll >= self.history_end - 0.5;
-            return true;
+            return self.hview.wheel(delta);
         }
         if self.mode != Mode::Commands {
             return false;
@@ -1265,6 +1079,25 @@ impl Panel for CommandPanel {
     }
 
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
+        if self.mode == Mode::History && self.input.keys.active() {
+            // Letters as in lazygit; everything else typed is swallowed.
+            let k = match c {
+                'k' => Some(HKey::Up),
+                'j' => Some(HKey::Down),
+                'h' => Some(HKey::Pane(Some(Pane::Topics))),
+                'l' => Some(HKey::Pane(Some(Pane::Steps))),
+                'g' => Some(HKey::Home),
+                'G' => Some(HKey::End),
+                'c' => Some(HKey::Continue),
+                'r' => Some(HKey::Refresh),
+                'q' => Some(HKey::Back),
+                _ => None,
+            };
+            if let Some(k) = k {
+                self.history_key(k, ctx.hwnd);
+            }
+            return true;
+        }
         if self.mode == Mode::Commands && self.input.keys.active() {
             // Enter was taken as a key (send, or a new line with Shift).
             if c != '\r' && c != '\n' {
@@ -1277,6 +1110,23 @@ impl Panel for CommandPanel {
     }
 
     fn on_key(&mut self, key: VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
+        if self.mode == Mode::History && self.input.keys.active() {
+            let k = match key {
+                VK_UP => HKey::Up,
+                VK_DOWN => HKey::Down,
+                VK_PRIOR => HKey::PageUp,
+                VK_NEXT => HKey::PageDown,
+                VK_HOME => HKey::Home,
+                VK_END => HKey::End,
+                VK_TAB => HKey::Pane(None),
+                VK_LEFT => HKey::Pane(Some(Pane::Topics)),
+                VK_RIGHT => HKey::Pane(Some(Pane::Steps)),
+                VK_RETURN => HKey::Enter,
+                VK_ESCAPE => HKey::Back,
+                _ => return false,
+            };
+            return self.history_key(k, ctx.hwnd);
+        }
         if self.mode != Mode::Commands || !self.input.keys.active() {
             return false;
         }
@@ -1310,24 +1160,21 @@ impl Panel for CommandPanel {
                 true
             }
             CmdAction::ModeHistory => {
-                self.show_history();
+                self.show_history(ctx.hwnd);
                 true
             }
-            CmdAction::HistoryOpen(what) => {
-                let (id, title) = what.split_once('\n').unwrap_or((what.as_str(), ""));
-                self.history_title = title.to_string();
-                self.open_history(Some(id.to_string()));
-                true
-            }
-            CmdAction::HistoryBack => {
-                self.open_history(None);
-                true
-            }
-            CmdAction::HistoryContinue => {
-                self.continue_topic();
+            CmdAction::HistoryOpen(key) => {
+                self.hview.click_topic(key);
                 self.input.keys.focus(ctx.hwnd);
                 true
             }
+            CmdAction::HistoryStep(i) => {
+                self.hview.click_step(*i);
+                self.input.keys.focus(ctx.hwnd);
+                true
+            }
+            CmdAction::HistoryRefresh => self.history_key(HKey::Refresh, ctx.hwnd),
+            CmdAction::HistoryContinue => self.history_key(HKey::Continue, ctx.hwnd),
             CmdAction::CancelShutdown => {
                 self.cancel_shutdown();
                 true
@@ -1369,20 +1216,8 @@ impl Panel for CommandPanel {
                 true
             }
             AppEvent::HermesHistory(h) => {
-                let fits = match h {
-                    super::history::History::Topics(_) => self.history_want.is_none(),
-                    super::history::History::Steps { id, .. } => self.history_want.as_deref() == Some(id.as_str()),
-                    super::history::History::Failed(_) => true,
-                };
-                if !fits {
-                    return false;
-                }
-                self.history_loading = false;
-                // A failed live read keeps what shows.
-                if !(matches!(h, super::history::History::Failed(_)) && self.history.is_some() && self.watching_live()) {
-                    self.history = Some(h.clone());
-                }
-                self.mode == Mode::History
+                let busy = self.busy();
+                self.hview.on_history(h, busy, &self.tx) && self.mode == Mode::History
             }
             AppEvent::HermesProgress { id, progress } => {
                 if *id != self.hermes_id {
@@ -1396,11 +1231,12 @@ impl Panel for CommandPanel {
                 true
             }
             AppEvent::HermesAnswer { id: _, answer } => {
-                // The last steps of the session in view, now it's done.
-                let live = self.mode == Mode::History && self.watching_live();
+                // The last steps of the topic in view, now it's done.
+                let live = self.mode == Mode::History && self.hview.live(self.busy());
                 self.asking = self.asking.saturating_sub(1);
                 if live {
-                    self.load_history(self.history_want.clone());
+                    let busy = self.busy();
+                    self.hview.key(HKey::Refresh, busy, &self.tx);
                 }
                 if self.asking == 0 {
                     self.step.clear();
@@ -1489,16 +1325,30 @@ mod tests {
     #[test]
     #[ignore = "a picture of Hermes' history"]
     fn picture_hermes_history() {
-        use super::super::history::{History, Kind, Moment};
+        use super::super::history::{Kind, Moment, Topic};
         let (tx, _rx) = EventSender::new(windows::Win32::Foundation::HWND::default());
         let mut panel = CommandPanel::new(tx).in_search();
         panel.mode = Mode::History;
-        panel.history_want = Some("island_1".into());
-        panel.history_title = "rapikan folder docs/ssw per bidang".into();
         let m = |kind, title: &str, detail: &str| Moment { at: 1_798_070_000.0, kind, title: title.into(), detail: detail.into(), full: title.into() };
-        panel.history = Some(History::Steps {
-            id: "island_1".into(),
-            moments: vec![
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        let t = |key: &str, title: &str, ago: f64, questions, here| Topic {
+            key: key.into(),
+            title: title.into(),
+            source: "api_server".into(),
+            last: now - ago,
+            questions,
+            tools: questions * 3,
+            here,
+        };
+        let topics = vec![
+            t("island_1#1", "rapikan folder docs/ssw per bidang", 120.0, 4, true),
+            t("island_1#9", "buat soal latihan SSW kaigo bab 3", 7_200.0, 20, false),
+            t("cli_2#1", "kenapa dock tidak muncul setelah restart explorer", 86_400.0, 3, false),
+            t("island_1#30", "ringkas materi JFT Basic untuk pemula", 3.0 * 86_400.0, 6, false),
+        ];
+        panel.hview.show(
+            topics,
+            vec![
                 m(Kind::Asked, "rapikan folder docs/ssw per bidang, bukan per kelompok", ""),
                 m(Kind::Tool, "terminal", "ls docs/ssw"),
                 m(Kind::Tool, "read_file", "docs/ssw/README.md"),
@@ -1507,14 +1357,15 @@ mod tests {
                 m(Kind::Asked, "cek lagi yang belum masuk", ""),
                 m(Kind::Tool, "search_files", "*.md"),
             ],
-            thread: Some(super::super::history::Thread {
+            Some(super::super::history::Thread {
                 key: "island_1#1".into(),
                 title: "rapikan folder docs/ssw per bidang".into(),
                 session: "island_1".into(),
                 last_asked: "cek lagi yang belum masuk".into(),
                 last_said: "Sudah dipindah per bidang SSW.".into(),
             }),
-        });
+            Pane::Steps,
+        );
         crate::ui::painter::shot::tab(PanelId::Search, |p, area, hits| panel.draw(p, area, hits));
         // Going on with it fills the talk with its questions and answers.
         panel.continue_topic();

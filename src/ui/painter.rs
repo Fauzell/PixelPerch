@@ -371,7 +371,7 @@ impl Painter<'_> {
 
     /// Text of several lines, `w` wide, from the top down.
     pub fn lines(&self, s: &str, w: f32, st: &TextStyle) -> Option<IDWriteTextLayout> {
-        let f = self.format(st.size, st.weight, Family::Text, Align::Left, false, right_to_left(s))?;
+        let f = self.format(st.size, st.weight, if st.mono { Family::Mono } else { Family::Text }, Align::Left, false, right_to_left(s))?;
         let wide: Vec<u16> = s.encode_utf16().collect();
         unsafe {
             let layout = self.dwrite.CreateTextLayout(&wide, &f, w, 0.0).ok()?;

@@ -759,7 +759,7 @@ impl Panel for SearchPanel {
                 let Some(talk) = self.talk.as_mut() else { return false };
                 self.field.release();
                 self.talking = true;
-                talk.show_history();
+                talk.show_history(ctx.hwnd);
             }
         }
         true
@@ -798,6 +798,11 @@ impl Panel for SearchPanel {
 
     fn on_key(&mut self, key: VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
         if self.talking {
+            // Esc in the History goes back to the talk, not to the results.
+            if key == VK_ESCAPE && self.talk.as_ref().is_some_and(|t| t.in_history()) {
+                self.esc_taken = true;
+                return self.talk.as_mut().is_some_and(|t| t.on_key(key, ctx));
+            }
             if key == VK_ESCAPE {
                 self.back_to_results(ctx);
                 self.esc_taken = true;
